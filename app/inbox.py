@@ -29,7 +29,12 @@ def _get(c: httpx.Client, path: str, **kw) -> Any:
     r = c.get(API + path, headers={"Authorization": f"Bearer {key()}"}, **kw)
     if r.status_code in (401, 403):
         raise RuntimeError("Resend refused the key. Reading mail needs a key with Full access, not Sending access.")
-    r.raise_for_status()
+    if r.is_error:
+        try:
+            why = str(r.json().get("message", ""))
+        except ValueError:
+            why = ""
+        raise RuntimeError(f"Resend answered {r.status_code}. {why}"[:200])
     return r.json()
 
 
