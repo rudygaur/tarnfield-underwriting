@@ -30,7 +30,7 @@
   {% if can.choose %}<div class="acts">
   {% if next.main == 'choose' %}<a class="button primary" href="#same">Compare and choose</a>{% endif %}
   {% for k, label in next.actions %}<button type="button" data-open="{{ k }}" aria-expanded="false" aria-controls="do-{{ k }}"{% if next.main == k %} class="primary"{% endif %}>{{ label }}</button>{% endfor %}
-  {% if stops and next.main != 'choose' %}<a class="button" href="#findings">See {{ stops|length }} point{{ '' if stops|length == 1 else 's' }} to settle</a>{% endif %}
+  {% if stops and next.main != 'choose' %}<a class="button" href="#findings">See open points</a>{% endif %}
   </div>{% endif %}
 
   {% if can.decide %}

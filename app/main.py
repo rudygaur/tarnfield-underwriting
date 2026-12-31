@@ -314,10 +314,10 @@ def next_step(user: dict, c: dict, can: dict, over: bool, same: list, links: lis
     """What this person should do now, in one line, shown at the top of the page. It suggests; the person still chooses."""
     s, rec = c["s"], c["rec"]
     suggest = MEANS[rec["outcome"]] if rec and s["stage"] != "failed" else ""
-    points = f"{len(stops)} open point{'' if len(stops) == 1 else 's'}"
+    red = "the red point" if len(stops) == 1 else f"the {len(stops)} red points"
     two = any(r["relation"] == "duplicate" and r["sure"] and r["status"] != "preparing" for r in same)
     if can["choose"]:
-        actions_ = [("decide", "Record your decision")] if can["decide"] else [("ask", "Ask the broker"), ("pass", "Pass to an underwriter"), ("files", "Add files")]
+        actions_ = [("decide", "Decide")] if can["decide"] else [("ask", "Ask the broker"), ("pass", "Pass to an underwriter"), ("files", "Add files")]
         if s["status"] == "waiting_broker":
             actions_ = actions_[1:]
         if two:
@@ -327,7 +327,7 @@ def next_step(user: dict, c: dict, can: dict, over: bool, same: list, links: lis
             if over:
                 text, why = "Next: refer it to higher authority, or return it", "It is above your limit, so you cannot approve or decline it."
             elif stops:
-                text, why = f"Next: settle {points}, then decide", "You can decline, refer or return it without settling them." if user["role"] == "underwriter" else "You can decline or return it without settling them."
+                text, why = f"Next: settle {red}, then decide", "You can decline, refer or return it without settling them." if user["role"] == "underwriter" else "You can decline or return it without settling them."
             else:
                 text, why = "Next: make your decision", suggest if user["role"] == "underwriter" else "An underwriter referred this to you. Their reason is below."
         elif s["status"] == "waiting_broker":
