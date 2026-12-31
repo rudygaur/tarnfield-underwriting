@@ -23,6 +23,21 @@ document.addEventListener('click', (e) => {
 });
 if (viewer) open($('.tabs button:nth-child(2)') || $('.tabs button'));
 
+// --- next action: one form open at a time, always at the top ---
+const next = $('#next');
+next?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]');
+  if (!b) return;
+  const show = b.getAttribute('aria-expanded') !== 'true';
+  next.querySelectorAll('[data-open]').forEach((x) => {
+    const on = show && x === b;
+    x.setAttribute('aria-expanded', on);
+    document.getElementById(`do-${x.dataset.open}`).hidden = !on;
+  });
+  next.classList.toggle('open', show);
+  if (show) { next.scrollIntoView({ block: 'start' }); $('input:not([type=hidden]):not(:disabled), select, textarea', document.getElementById(`do-${b.dataset.open}`))?.focus({ preventScroll: true }); }
+});
+
 // --- forms ---
 let typing = false;
 document.addEventListener('input', (e) => {
@@ -46,7 +61,7 @@ if ('signedIn' in document.body.dataset) {
     if (seen === undefined) { seen = v; return; }
     if (v === seen) return;
     seen = v;
-    if (typing || document.querySelector('details.act[open]')) { live.textContent = 'Something changed. Reload when you have finished writing.'; live.classList.remove('bad'); live.hidden = false; }
+    if (typing || document.querySelector('details.act[open], .next.open')) { live.textContent = 'Something changed. Reload when you have finished writing.'; live.classList.remove('bad'); live.hidden = false; }
     else if (document.querySelector('[data-live], .working') || ['/work', '/held', '/admin/quality', '/insights'].includes(location.pathname)) { sessionStorage.scroll = scrollY; location.reload(); }
   };
   if (sessionStorage.scroll) { scrollTo(0, +sessionStorage.scroll); sessionStorage.removeItem('scroll'); }

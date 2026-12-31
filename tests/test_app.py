@@ -231,6 +231,26 @@ def test_pages_open_for_the_right_people(world):
     assert maya.post("/signout", headers={"origin": "https://evil.example"}).status_code == 403
 
 
+def test_next_action_is_at_the_top_for_whoever_acts(world):
+    load("01-clean-manufacturer", "03-values-disagree")
+    clean, unclear = sub("01-clean-manufacturer")["ref"], sub("03-values-disagree")["ref"]
+    maya, tom, sam = map(signed_in, ("Maya", "Tom", "Sam"))
+
+    def top(c, ref):
+        page = c.get(f"/s/{ref}").text
+        assert page.count('id="next"') == 1 and page.index('id="next"') < page.index("What the agents think")
+        return page[page.index('id="next"'):page.index("What the agents think")]
+
+    assert "Next: pass it to an underwriter" in top(maya, clean) and f"/s/{clean}/hand-over" in top(maya, clean)
+    assert "Next: ask the broker" in top(maya, unclear) and f"/s/{unclear}/ask" in top(maya, unclear)
+    assert "An assistant is getting this ready" in top(tom, clean) and "<form" not in top(tom, clean)
+    maya.post(f"/s/{clean}/hand-over", data={"underwriter_id": person("Tom")["id"]})
+    assert "Next: make your decision" in top(tom, clean) and f"/s/{clean}/decide" in top(tom, clean)
+    assert "Tom Reyes is deciding" in top(sam, clean) and "<form" not in top(sam, clean)
+    tom.post(f"/s/{clean}/decide", data={"outcome": "quote", "reason": REASON})
+    assert 'id="next"' not in tom.get(f"/s/{clean}").text
+
+
 def test_forms_through_the_browser(world):
     maya, sam = signed_in("Maya"), signed_in("Sam")
     pdf = (inbox.SAMPLES / "01-clean-manufacturer/application.pdf").read_bytes()

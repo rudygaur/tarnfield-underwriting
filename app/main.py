@@ -299,7 +299,50 @@ def submission(request: Request, ref: str, user: Person):
     can["choose"] = can["assistant"] or can["decide"]
     over = user["role"] == "underwriter" and user["tiv_limit"] is not None and (s["tiv"] is None or s["tiv"] > user["tiv_limit"])
     extra = {"business": one("select * from businesses where id=%s", [s["business_id"]]), "maybe": history.maybe(s["id"])}
-    return page(request, "case.html", user, **c, **extra, underwriters=uws, fit=fit, can=can, over=over, same=same_business(c), links=pipeline.unopened_links(s["id"]), stops=[f for f in c["findings"] if f["severity"] == "stop" and not f["resolved_at"]])
+    same, links = same_business(c), pipeline.unopened_links(s["id"])
+    stops = [f for f in c["findings"] if f["severity"] == "stop" and not f["resolved_at"]]
+    draft = next((r for r in reversed(c["requests"]) if r["status"] == "draft"), None)
+    step = next_step(user, c, can, over, same, links, stops, draft)
+    return page(request, "case.html", user, **c, **extra, underwriters=uws, fit=fit, can=can, over=over, same=same, links=links, stops=stops, draft=draft, next=step)
+
+
+MEANS = {"quote": "The agents suggest Quote: it fits the guide.", "refer": "The agents suggest Refer: someone more senior may need to look at it.",
+         "decline": "The agents suggest Decline: it looks outside what we write.", "ask_broker": "The agents suggest asking the broker first."}
+
+
+def next_step(user: dict, c: dict, can: dict, over: bool, same: list, links: list, stops: list, draft: dict | None) -> dict | None:
+    """What this person should do now, in one line, shown at the top of the page. It suggests; the person still chooses."""
+    s, rec = c["s"], c["rec"]
+    suggest = MEANS[rec["outcome"]] if rec and s["stage"] != "failed" else ""
+    points = f"{len(stops)} open point{'' if len(stops) == 1 else 's'}"
+    two = any(r["relation"] == "duplicate" and r["sure"] and r["status"] != "preparing" for r in same)
+    if can["choose"]:
+        actions_ = [("decide", "Record your decision")] if can["decide"] else [("ask", "Ask the broker"), ("pass", "Pass to an underwriter"), ("files", "Add files")]
+        if s["status"] == "waiting_broker":
+            actions_ = actions_[1:]
+        if two:
+            text, why, main = "Next: choose which submission to work with", "Two brokers sent this business. Both files are paused until you choose.", "choose"
+        elif can["decide"]:
+            main = "decide"
+            if over:
+                text, why = "Next: refer it to higher authority, or return it", "It is above your limit, so you cannot approve or decline it."
+            elif stops:
+                text, why = f"Next: settle {points}, then decide", "You can decline, refer or return it without settling them." if user["role"] == "underwriter" else "You can decline or return it without settling them."
+            else:
+                text, why = "Next: make your decision", suggest if user["role"] == "underwriter" else "An underwriter referred this to you. Their reason is below."
+        elif s["status"] == "waiting_broker":
+            text, why, main = "Next: wait for the broker's reply", "The agents read it when it arrives. If the files reached you another way, add them.", None
+        elif links:
+            text, why, main = "Next: add the files the broker shared", f"Shared on {', '.join(links)}, not received yet.", "files"
+        elif s["stage"] == "failed" or not rec:
+            text, why, main = "Next: read the documents yourself", "The agents could not finish. You can also run them again.", None
+        elif rec["outcome"] == "ask_broker":
+            text, why, main = "Next: ask the broker", "The message is drafted. Nothing is sent until you approve it." if draft else "Something is missing or does not add up.", "ask"
+        else:
+            text, why, main = "Next: pass it to an underwriter", f"{suggest} An underwriter decides.", "pass"
+        return {"text": text, "why": why, "main": main, "actions": actions_}
+    wait = {"assistant": "An assistant is getting this ready", "waiting_broker": "Waiting for the broker's reply", "underwriter": f"{s['owner']} is deciding", "referred": "A higher authority is deciding"}.get(s["status"])
+    return {"text": wait, "why": "Nothing for you to do here now.", "main": None, "actions": []} if wait else None
 
 
 def same_business(c: dict) -> list[dict]:

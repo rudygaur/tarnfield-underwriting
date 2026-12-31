@@ -24,6 +24,45 @@
   </dl>
 </header>
 
+{% if next %}
+<section class="next" id="next" aria-label="Next action">
+  <p><b>{{ next.text }}</b><small>{{ next.why }}</small></p>
+  {% if can.choose %}<div class="acts">
+  {% if next.main == 'choose' %}<a class="button primary" href="#same">Compare and choose</a>{% endif %}
+  {% for k, label in next.actions %}<button type="button" data-open="{{ k }}" aria-expanded="false" aria-controls="do-{{ k }}"{% if next.main == k %} class="primary"{% endif %}>{{ label }}</button>{% endfor %}
+  {% if stops and next.main != 'choose' %}<a class="button" href="#findings">See {{ stops|length }} point{{ '' if stops|length == 1 else 's' }} to settle</a>{% endif %}
+  </div>{% endif %}
+
+  {% if can.decide %}
+  <form method="post" action="/s/{{ s.ref }}/decide" id="do-decide" hidden>
+    {% if over %}<p class="notice">Insured value is {{ s.tiv|money if s.tiv is not none else 'unknown' }}. Your limit is {{ user.tiv_limit|money }}. You can refer this or return it.</p>{% endif %}
+    <fieldset class="choices"><legend class="sr">Decision</legend>
+    {% for k, t, h in [('quote', 'Approve to quote', 'Pricing happens in your own tools'), ('decline', 'Decline', 'Outside what we write'), ('refer', 'Refer', 'To higher authority'), ('return', 'Return', 'To the assistant, with a question')] %}
+    {% if not (k == 'refer' and user.role == 'authority') %}<label><input type="radio" name="outcome" value="{{ k }}" required{% if over and k in ('quote', 'decline') %} disabled{% endif %}><span><b>{{ t }}</b><small>{{ h }}</small></span></label>{% endif %}
+    {% endfor %}</fieldset>
+    <label>Why? This becomes part of the permanent record.<textarea name="reason" rows="3" required minlength="15"></textarea></label>
+    {% if stops %}<p class="hint">To approve a quote, first settle: {{ stops|map(attribute='title')|join('; ') }}.</p>{% endif %}
+    <button class="primary">Record decision</button>
+  </form>
+  {% endif %}
+
+  {% if can.assistant %}
+  {% if s.status == 'assistant' %}
+  <form method="post" action="/s/{{ s.ref }}/ask" id="do-ask" hidden><p class="hint">Goes only to {{ s.broker_email }}. Nothing is sent until you press the button.</p>
+    <label>Subject<input name="subject" required value="{{ draft.draft_subject if draft else '[' ~ s.ref ~ '] ' ~ s.insured ~ ': more information needed' }}"></label>
+    <label>Message<textarea name="body" rows="10" required minlength="20">{{ draft.draft_body if draft else '' }}</textarea></label>
+    <button class="primary">Approve and send</button></form>
+  {% endif %}
+  <form method="post" action="/s/{{ s.ref }}/hand-over" id="do-pass" hidden>
+    <label>Underwriter<select name="underwriter_id">{% for u in underwriters %}<option value="{{ u.id }}"{% if u.id == fit %} selected{% endif %}>{{ u.name }}, up to {{ u.tiv_limit|money }}</option>{% endfor %}</select></label>
+    <label>Note{% if stops %} (needed: {{ stops|length }} point{{ '' if stops|length == 1 else 's' }} still open){% else %} (optional){% endif %}<textarea name="note" rows="2"{% if stops %} required minlength="10"{% endif %}></textarea></label>
+    <button class="primary">Pass on</button> <span class="hint">Also creates the record in the policy system.</span></form>
+  <form method="post" action="/s/{{ s.ref }}/files" enctype="multipart/form-data" id="do-files" hidden><p class="hint">{% if links %}The broker's link is in the email. Open it only if you trust it, download the files and add them here. {% endif %}They get the same checks as an email, then the agents read everything again.</p>
+    <label>Files<input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg"></label><label>Note (optional)<input name="note"></label><button class="primary">Add files</button></form>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if s.status == 'preparing' %}
 <section class="progress" data-live>
   <h2>{{ STAGE[s.stage] }}</h2>
@@ -86,44 +125,6 @@
     {% if not f.resolved_at and f.source == 'rule' and f.title.startswith('Same business as') and can.choose %}<p class="act"><a href="#same">Compare them and choose one</a></p>{% elif not f.resolved_at and (can.assistant or can.decide) %}<details class="act"><summary>Settle</summary><form method="post" action="/s/{{ s.ref }}/settle"><input type="hidden" name="finding_id" value="{{ f.id }}"><label>How was it settled?<textarea name="note" rows="2" required minlength="5"></textarea></label><button>Save</button></form></details>{% endif %}
   </li>{% endfor %}</ul>
 </section>
-
-{% if can.decide %}
-<section class="decide">
-  <h2>Your decision</h2>
-  {% if over %}<p class="notice">Insured value is {{ s.tiv|money if s.tiv is not none else 'unknown' }}. Your limit is {{ user.tiv_limit|money }}. You can refer this or return it.</p>{% endif %}
-  <form method="post" action="/s/{{ s.ref }}/decide">
-    <fieldset class="choices"><legend class="sr">Decision</legend>
-    {% for k, t, h in [('quote', 'Approve to quote', 'Pricing happens in your own tools'), ('decline', 'Decline', 'Outside what we write'), ('refer', 'Refer', 'To higher authority'), ('return', 'Return', 'To the assistant, with a question')] %}
-    {% if not (k == 'refer' and user.role == 'authority') %}<label><input type="radio" name="outcome" value="{{ k }}" required{% if over and k in ('quote', 'decline') %} disabled{% endif %}><span><b>{{ t }}</b><small>{{ h }}</small></span></label>{% endif %}
-    {% endfor %}</fieldset>
-    <label>Why? This becomes part of the permanent record.<textarea name="reason" rows="3" required minlength="15"></textarea></label>
-    {% if stops %}<p class="hint">To approve a quote, first settle: {{ stops|map(attribute='title')|join('; ') }}.</p>{% endif %}
-    <button class="primary">Record decision</button>
-  </form>
-</section>
-{% endif %}
-
-{% if can.assistant %}
-<section class="decide" id="next">
-  <h2>What happens next</h2>
-  {% set draft = requests|selectattr('status', 'equalto', 'draft')|list|last %}
-  {% if s.status == 'assistant' %}
-  <details class="big"{% if rec and rec.outcome == 'ask_broker' %} open{% endif %}><summary>Ask the broker{% if draft %} <span class="soft">Draft ready</span>{% endif %}</summary>
-    <form method="post" action="/s/{{ s.ref }}/ask"><p class="hint">Goes only to {{ s.broker_email }}. Nothing is sent until you press the button.</p>
-    <label>Subject<input name="subject" required value="{{ draft.draft_subject if draft else '[' ~ s.ref ~ '] ' ~ s.insured ~ ': more information needed' }}"></label>
-    <label>Message<textarea name="body" rows="10" required minlength="20">{{ draft.draft_body if draft else '' }}</textarea></label>
-    <button class="primary">Approve and send</button></form></details>
-  {% endif %}
-  <details class="big"{% if links %} open{% endif %}><summary>Add files{% if links %} <span class="soft">Shared on {{ links|join(', ') }}, not received yet</span>{% endif %}</summary>
-    <form method="post" action="/s/{{ s.ref }}/files" enctype="multipart/form-data"><p class="hint">{% if links %}The broker's link is in the email. Open it only if you trust it, download the files and add them here. {% endif %}They get the same checks as an email, then the agents read everything again.</p>
-    <label>Files<input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg"></label><label>Note (optional)<input name="note"></label><button>Add files</button></form></details>
-  <details class="big"{% if not (rec and rec.outcome == 'ask_broker' and s.status == 'assistant') %} open{% endif %}><summary>Pass to an underwriter</summary>
-    <form method="post" action="/s/{{ s.ref }}/hand-over">
-    <label>Underwriter<select name="underwriter_id">{% for u in underwriters %}<option value="{{ u.id }}"{% if u.id == fit %} selected{% endif %}>{{ u.name }}, up to {{ u.tiv_limit|money }}</option>{% endfor %}</select></label>
-    <label>Note{% if stops %} (needed: {{ stops|length }} point{{ '' if stops|length == 1 else 's' }} still open){% else %} (optional){% endif %}<textarea name="note" rows="2"{% if stops %} required minlength="10"{% endif %}></textarea></label>
-    <button class="primary">Pass on</button> <span class="hint">Also creates the record in the policy system.</span></form></details>
-</section>
-{% endif %}
 
 <section id="details">
   <h2>Details from the documents</h2>
