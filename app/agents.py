@@ -8,6 +8,7 @@ Reviewer  reads the documents again and tries to prove the Analyst wrong.
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -20,7 +21,7 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.usage import UsageLimits
 
 from . import documents as docs
-from .db import must, q
+from .db import must, q, set_setting, setting
 
 PROMPT_VERSION = "2026-12-31"
 MODELS = [m.strip() for m in (os.environ.get("GEMINI_MODELS") or "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
@@ -47,7 +48,15 @@ def _chain(name: str) -> list[tuple[str, Any]]:
     provider = GoogleProvider(api_key=os.environ.get("GOOGLE_GENERATIVE_AI_API_KEY") or os.environ["GEMINI_API_KEY"])
     # The Reviewer starts on a different model from the Analyst, so it is a second opinion and not an echo.
     ids = MODELS[1:] + MODELS[:1] if name == "Reviewer" else MODELS
+    now = datetime.now(timezone.utc).isoformat()
+    busy = setting("busy_models") or {}
+    ids = sorted(ids, key=lambda i: busy.get(i, "") > now)  # a model that just said "too busy" goes to the back of the line
     return [(i, GoogleModel(i, provider=provider)) for i in ids]
+
+
+def _mark_busy(model_id: str, minutes: int):
+    until = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
+    set_setting("busy_models", {**(setting("busy_models") or {}), model_id: until})
 
 
 def _steps(messages) -> list[dict]:
@@ -81,7 +90,7 @@ def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], pro
                        [submission, email, round, name, model_id, PROMPT_VERSION, f"{instructions}\n\n---\n\n{text}".replace("\x00", "")])
             with capture_run_messages() as messages:
                 try:
-                    settings: Any = {"timeout": 110, "google_thinking_config": {"thinking_level": thinking}} if model_id != "test" else None
+                    settings: Any = {"timeout": 30 if name == "Security" else 75, "google_thinking_config": {"thinking_level": thinking}} if model_id != "test" else None
                     result = agent.run_sync(prompt, model=model, model_settings=settings, usage_limits=UsageLimits(request_limit=9))
                     u = result.usage
                     q("update agent_runs set status='ok', steps=%s, output=%s, tokens_in=%s, tokens_out=%s, finished_at=now() where id=%s",
@@ -90,6 +99,8 @@ def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], pro
                 except Exception as e:
                     last = e
                     q("update agent_runs set status='failed', error=%s, steps=%s, finished_at=now() where id=%s", [f"{type(e).__name__}: {e}"[:600], Jsonb(_steps(messages)), run["id"]])
+                    if isinstance(e, ModelHTTPError) and e.status_code in (429, 500, 503):
+                        _mark_busy(model_id, 10 if e.status_code == 429 else 3)
                     if isinstance(e, ModelHTTPError) and (e.status_code in (401, 403) or "api key" in str(e).lower()):
                         raise Paused("Google refused the API key. Check GOOGLE_GENERATIVE_AI_API_KEY.") from e
         if not (isinstance(last, ModelHTTPError) and last.status_code in (429, 500, 503)):

@@ -52,7 +52,7 @@ def _sync_if_due() -> str:
         try:
             inbox.sync()
         except Exception as e:
-            set_setting("inbox_checked", {"ok": False, "why": f"{type(e).__name__}: {e}"[:200]})
+            set_setting("inbox_checked", {"ok": False, "why": str(e)[:200] if isinstance(e, RuntimeError) else f"The inbox did not answer ({type(e).__name__}). It is tried again every 15 seconds."})
             return "The inbox could not be checked. It will be tried again."
     return ""
 

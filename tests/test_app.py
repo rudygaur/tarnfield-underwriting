@@ -287,3 +287,14 @@ def test_another_projects_tables_are_left_alone(world):
     from app.db import q
     assert q("select id, email from public.users") == [{"id": 1, "email": "someone@else.example"}]
     assert [r["t"] for r in q("select table_name t from information_schema.tables where table_schema='public'")] == ["users"]
+
+
+def test_an_overloaded_model_goes_to_the_back_of_the_line(world, monkeypatch):
+    from app import agents
+    monkeypatch.setattr(agents, "test_models", None)
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    first = agents._chain("Analyst")[0][0]
+    agents._mark_busy(first, 3)
+    assert [m for m, _ in agents._chain("Analyst")][-1] == first
+    agents._mark_busy(first, -1)
+    assert agents._chain("Analyst")[0][0] == first

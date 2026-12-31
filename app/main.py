@@ -598,17 +598,6 @@ def tick(user: Person):
     return {**result, "version": must("select coalesce(max(id),0) v from audit_events")["v"]}
 
 
-@app.post("/api/first-start-check")  # TEMPORARY: names of tables our first start may have added next to another project's
-def first_start_check(request: Request):
-    if not hmac.compare_digest(_hash(request.headers.get("x-check", "")), "c4a7f64fcd7531e9a450df7f453bf11b19e4b5805b294aacc975e7a1dac6720a"):
-        raise HTTPException(404)
-    tables = q("select c.relname t, (select string_agg(attname, ',' order by attnum) from pg_attribute where attrelid=c.oid and attnum>0 and not attisdropped) cols, (select string_agg(tgname, ',') from pg_trigger where tgrelid=c.oid and not tgisinternal) triggers, c.oid::int from pg_class c where relnamespace='public'::regnamespace and relkind='r' order by c.oid")
-    for t in tables:
-        name = t["t"].replace('"', '""')
-        t["rows"] = must(f'select count(*) n from public."{name}"')["n"]
-    return {"tables": tables, "functions": q("select proname from pg_proc where pronamespace='public'::regnamespace")}
-
-
 @app.get("/api/version")
 def version(user: Person):
     return {"version": must("select coalesce(max(id),0) v from audit_events")["v"]}
