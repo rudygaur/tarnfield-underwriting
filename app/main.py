@@ -150,6 +150,15 @@ def _setup_error(request: Request, e: RuntimeError):
     return templates.TemplateResponse(request, "error.html", {"user": None, "title": "Almost there", "text": str(e)}, 503)
 
 
+@app.exception_handler(Exception)
+def _broke(request: Request, e: Exception):
+    """The full error goes to the server log. The page shows only what kind it was, never values or addresses."""
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"error": f"Something went wrong ({type(e).__name__})."}, 500)
+    detail = getattr(getattr(e, "diag", None), "message_primary", None)
+    return templates.TemplateResponse(request, "error.html", {"user": None, "title": "Something went wrong", "text": f"Nothing was saved from that step. Try again in a moment. ({type(e).__name__}{': ' + detail if detail else ''})"}, 500)
+
+
 @app.middleware("http")
 async def headers(request: Request, call_next):
     if request.method == "POST" and not request.url.path.startswith("/api/inbound"):
