@@ -2,6 +2,7 @@
 from psycopg.types.json import Jsonb
 
 from .guide import RULES, RULES_V1, clauses_for
+from .logins import hash_password
 
 PEOPLE = [
     ("Maya Okafor", "Underwriting assistant", "maya.okafor@tarnfield.example", "assistant", None),
@@ -10,6 +11,14 @@ PEOPLE = [
     ("Victor Hale", "Head of Property and Liability", "victor.hale@tarnfield.example", "authority", None),
     ("Sam Whitlock", "Platform administrator", "sam.whitlock@tarnfield.example", "super", None),
 ]
+# Shared demo logins. They are public on purpose (see the README), so they protect nothing real.
+DEMO_LOGINS = {
+    "maya.okafor@tarnfield.example": "quarry-harbor-338",
+    "tom.reyes@tarnfield.example": "meadow-saddle-783",
+    "elena.marsh@tarnfield.example": "anchor-willow-229",
+    "victor.hale@tarnfield.example": "lantern-falcon-899",
+    "sam.whitlock@tarnfield.example": "granite-orchard-787",
+}
 BROKERS = [
     ("Harbor & Pine Insurance Brokers", "harborpine.example"),
     ("Caldwell Risk Partners", "caldwellrisk.example"),
@@ -30,6 +39,9 @@ def seed(c):
                 c.execute(sql, r)
 
     fill("users", "insert into users(name,title,email,role,tiv_limit) values (%s,%s,%s,%s,%s)", PEOPLE)
+    for email, password in DEMO_LOGINS.items():
+        if c.execute("select 1 from users where email=%s and password_hash is null", [email]).fetchone():
+            c.execute("update users set password_hash=%s, demo=true where email=%s", [hash_password(password), email])
     fill("brokers", "insert into brokers(name,domain) values (%s,%s)", BROKERS)
     fill("guide_versions", "insert into guide_versions(version,published_at,note,rules,clauses) values (%s,%s,%s,%s,%s)", [
         (1, "2026-01-05", "First version", Jsonb(RULES_V1), Jsonb(clauses_for(RULES_V1))),

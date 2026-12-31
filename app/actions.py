@@ -1,10 +1,11 @@
 """What people can do. Every function checks the person's role again, whatever the screen showed them."""
+import re
 from datetime import datetime, timezone
 
 import httpx
 from psycopg.types.json import Jsonb
 
-from . import inbox, pipeline, policy
+from . import inbox, logins, pipeline, policy
 from .agents import FIELDS, NUMERIC
 from .db import audit, must, one, q, tx
 from .guide import LABELS, RULES, clauses_for, money
@@ -214,18 +215,47 @@ def resend_policy(user: dict, ref: str):
 
 # --- super user --------------------------------------------------------------------------------------------------------
 
-def save_user(user: dict, uid: int, active: bool, limit: str, name: str, title: str):
+def _limit(role: str, limit: str):
+    n = num(limit) if role == "underwriter" else None
+    if role == "underwriter" and (n is None or n < 0):
+        raise NotAllowed("An underwriter needs a limit, for example 10000000.")
+    return n
+
+
+def _password(password: str) -> str:
+    if len(password) < logins.MIN_LENGTH:
+        raise NotAllowed(f"Use a password of at least {logins.MIN_LENGTH} characters.")
+    return logins.hash_password(password)
+
+
+def add_user(user: dict, name: str, title: str, email: str, role: str, password: str, limit: str = "") -> int:
+    need(user, "super")
+    email = email.strip().lower()
+    if role not in ("assistant", "underwriter", "authority", "super"):
+        raise NotAllowed("Choose a role.")
+    if not name.strip() or not title.strip() or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise NotAllowed("Enter a name, a title and a full email address.")
+    if one("select 1 from users where lower(email)=%s", [email]):
+        raise NotAllowed("Someone already signs in with that email.")
+    n, hashed = _limit(role, limit), _password(password)
+    uid = must("insert into users(name,title,email,role,tiv_limit,password_hash) values (%s,%s,%s,%s,%s,%s) returning id", [name.strip(), title.strip(), email, role, n, hashed])["id"]
+    audit(user, "Person added", detail={"who": name.strip(), "role": role, "limit": n})
+    return uid
+
+
+def save_user(user: dict, uid: int, active: bool, limit: str, name: str, title: str, password: str = ""):
     need(user, "super")
     old = must("select * from users where id=%s", [uid])
     if uid == user["id"] and not active:
         raise NotAllowed("You cannot switch yourself off.")
-    n = num(limit) if old["role"] == "underwriter" else None
-    if old["role"] == "underwriter" and (n is None or n < 0):
-        raise NotAllowed("An underwriter needs a limit, for example 10000000.")
-    q("update users set active=%s, tiv_limit=%s, name=%s, title=%s where id=%s", [active, n, name.strip() or old["name"], title.strip() or old["title"], uid])
-    if not active:
+    if old["demo"] and (password or not active):
+        raise NotAllowed("This is a shared demo login from the README, so it stays on and keeps its password. Add a person to try this.")
+    n = _limit(old["role"], limit)
+    hashed = _password(password) if password else old["password_hash"]
+    q("update users set active=%s, tiv_limit=%s, name=%s, title=%s, password_hash=%s where id=%s", [active, n, name.strip() or old["name"], title.strip() or old["title"], hashed, uid])
+    if not active or password:
         q("delete from sessions where user_id=%s", [uid])
-    audit(user, "Person changed", detail={"who": old["name"], "active": [old["active"], active], "limit": [old["tiv_limit"], n]})
+    audit(user, "Person changed", detail={"who": old["name"], "active": [old["active"], active], "limit": [old["tiv_limit"], n], "password_changed": bool(password)})
 
 
 def publish_guide(user: dict, form: dict, note: str) -> int:

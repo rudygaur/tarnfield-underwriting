@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import actions, agents, inbox, phishing, pipeline, policy_system
+from . import actions, agents, inbox, logins, phishing, pipeline, policy_system
 from . import documents as docs
 from .actions import NotAllowed
 from .db import audit, must, one, q, setting, set_setting
@@ -33,6 +33,7 @@ app.include_router(policy_system.router)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 COOKIE = "tarnfield_session"
+Text = Annotated[str, Form()]
 SECURE = bool(os.environ.get("VERCEL"))
 
 STATUS = {"preparing": "Agents reading", "assistant": "With assistant", "waiting_broker": "Waiting for broker", "underwriter": "With underwriter", "referred": "With higher authority", "quoted": "Approved to quote", "declined": "Declined"}
@@ -58,12 +59,8 @@ def show(field: str, value) -> str:
     return money(float(value)) if field in agents.MONEY and re.fullmatch(r"\d+(\.\d+)?", str(value)) else str(value)
 
 
-def initials(name: str) -> str:
-    return "".join(p[0] for p in name.split()[:2])
-
-
 templates.env.globals.update(STATUS=STATUS, OUTCOME=OUTCOME, ROLE=ROLE, CHECK=CHECK, KIND=KIND, STAGE=STAGE, FIELDS={**agents.FIELDS, "total_insured_value": "Total insured value used for authority"}, LABELS=LABELS, loc_value=loc_value)
-templates.env.filters.update(ago=ago, money=money, show=show, initials=initials, pretty=lambda v: json.dumps(v, indent=2, default=str, ensure_ascii=False),
+templates.env.filters.update(ago=ago, money=money, show=show, pretty=lambda v: json.dumps(v, indent=2, default=str, ensure_ascii=False),
                              when=lambda t: t.strftime("%-d %b %Y, %H:%M UTC") if t else "", iso=lambda s: datetime.fromisoformat(s).strftime("%-d %b %Y, %H:%M UTC") if s else "")
 
 
@@ -176,12 +173,16 @@ async def headers(request: Request, call_next):
 
 @app.get("/")
 def home(request: Request):
-    return page(request, "signin.html", current(request), people=q("select * from users where active order by array_position(array['assistant','underwriter','authority','super'], role), id"))
+    return go("/work") if current(request) else templates.TemplateResponse(request, "signin.html", {"user": None})
 
 
 @app.post("/signin")
-def signin(request: Request, user_id: Annotated[int, Form()]):
-    user = must("select * from users where id=%s and active", [user_id])
+def signin(request: Request, email: Text, password: Text):
+    # On Vercel this header is set by the platform, so a visitor cannot choose its value.
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    user, why = logins.check(email, password, ip)
+    if not user:
+        return templates.TemplateResponse(request, "signin.html", {"user": None, "why": why, "email": email}, 401)
     old = request.cookies.get(COOKIE)
     if old:
         q("delete from sessions where token_hash=%s", [_hash(old)])
@@ -300,7 +301,6 @@ def record_json(ref: str, user: Person):
     return Response(json.dumps(c, indent=2, default=str, ensure_ascii=False), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{c["s"]["ref"]}-record.json"'})
 
 
-Text = Annotated[str, Form()]
 
 
 @app.post("/s/{ref}/correct")
@@ -507,9 +507,16 @@ def admin_samples(request: Request, user: Annotated[dict, role("super")], keys: 
 
 
 @app.post("/admin/person")
-def admin_person(request: Request, user: Annotated[dict, role("super")], id: Annotated[int, Form()], name: Text, title: Text, active: Text = "", limit: Text = ""):
-    actions.save_user(user, id, bool(active), limit, name, title)
+def admin_person(request: Request, user: Annotated[dict, role("super")], id: Annotated[int, Form()], name: Text, title: Text, active: Text = "", limit: Text = "", password: Text = ""):
+    actions.save_user(user, id, bool(active), limit, name, title, password)
     flash(request, "Saved.")
+    return go("/admin#people")
+
+
+@app.post("/admin/person/new")
+def admin_new_person(request: Request, user: Annotated[dict, role("super")], name: Text, title: Text, email: Text, kind: Text, password: Text, limit: Text = ""):
+    actions.add_user(user, name, title, email, kind, password, limit)
+    flash(request, f"{name.strip()} can now sign in as {ROLE[kind].lower()}.")
     return go("/admin#people")
 
 
@@ -586,7 +593,7 @@ def quality(request: Request, user: Annotated[dict, role("super", "authority")])
 
 
 @app.get("/policy-system")
-def policy_page(request: Request):
+def policy_page(request: Request, user: Person):
     return templates.TemplateResponse(request, "policy_system.html", {"policies": q("select * from policy_system.policies order by effective desc"), "rows": q("select * from policy_system.submissions order by updated_at desc limit 50"), "log": q("select * from policy_system.api_log order by id desc limit 25")})
 
 

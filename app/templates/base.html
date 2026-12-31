@@ -22,7 +22,7 @@
     {% if r == 'super' %}{{ link('/admin', 'Admin') }}{% endif %}
     <a href="/policy-system" target="_blank" rel="noopener">Policy system ↗</a>
   </nav>
-  <form method="post" action="/signout" class="me"><span><b>{{ user.name }}</b><small>{{ ROLE[user.role] }}</small></span><button class="quiet">Switch person</button></form>
+  <form method="post" action="/signout" class="me"><span><b>{{ user.name }}</b><small>{{ ROLE[user.role] }}</small></span><button class="quiet">Sign out</button></form>
   {% endif %}
 </header>
 {% if flash %}<div class="flash{% if flash[0] == '!' %} bad{% endif %}" role="status">{{ flash.lstrip('!') }}</div>{% endif %}

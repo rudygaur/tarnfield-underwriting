@@ -1,21 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Choose a person{% endblock %}
+{% block title %}Sign in{% endblock %}
 {% block width %}narrow{% endblock %}
 {% block main %}
 <h1>Agents do the first read.<br>A person makes every decision.</h1>
-<p class="lead">Broker submissions arrive by email. Agents check them for phishing, read the documents, test them against the appetite guide and argue both sides. Then they go to these people.</p>
-<h2>Choose who to be</h2>
-<ul class="people">
-{% set does = {
- 'assistant': 'Checks what the agents found, corrects it, asks the broker, and passes it on.',
- 'underwriter': 'Reads both sides and decides, up to a limit.',
- 'authority': 'Decides what is above an underwriter\'s limit, and sees how agents and people compare.',
- 'super': 'Loads samples, manages people, limits and the guide. Cannot decide submissions.'} %}
-{% for p in people %}
-<li><form method="post" action="/signin"><input type="hidden" name="user_id" value="{{ p.id }}">
-<button><span class="face {{ p.role }}" aria-hidden="true">{{ p.name|initials }}</span><span><b>{{ p.name }}</b><small>{{ ROLE[p.role] }}{% if p.tiv_limit %}, up to {{ p.tiv_limit|money }}{% endif %}</small><span class="does">{{ does[p.role] }}</span></span></button></form></li>
-{% endfor %}
-</ul>
-<p class="hint"><b>First visit?</b> Start as Sam Whitlock and load the samples. Then follow one submission from Maya to Tom, Elena or Victor.</p>
-<p class="hint">This is a demonstration. Tarnfield, its people, its brokers and every submission are invented, so there are no passwords. Do not send real customer data. The <a href="/policy-system">policy system</a> is a separate stand-in.</p>
+<p class="lead">Broker submissions arrive by email. Agents check them for phishing, read the documents, test them against the appetite guide and argue both sides. What you see next depends on your role.</p>
+<form method="post" action="/signin" class="login">
+<h2>Sign in</h2>
+{% if why %}<p class="notice bad" role="alert">{{ why }}</p>{% endif %}
+<label>Email<input name="email" type="email" autocomplete="username" required value="{{ email or '' }}"{% if not why %} autofocus{% endif %}></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required{% if why %} autofocus{% endif %}></label>
+<button class="primary">Sign in</button>
+</form>
+<p class="hint">Assessing this demo? There is a login for every role in the project's README. Tarnfield, its people, its brokers and every submission are invented. Do not send real customer data.</p>
 {% endblock %}

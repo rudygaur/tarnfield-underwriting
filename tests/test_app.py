@@ -199,8 +199,10 @@ def test_critical_mail_needs_the_super_user(world):
 
 
 def signed_in(name):
+    from app.seed import DEMO_LOGINS
     c = TestClient(app, follow_redirects=False)
-    assert c.post("/signin", data={"user_id": person(name)["id"]}).status_code == 303
+    email = person(name)["email"]
+    assert c.post("/signin", data={"email": email, "password": DEMO_LOGINS[email]}).status_code == 303
     return c
 
 
@@ -217,7 +219,7 @@ def test_pages_open_for_the_right_people(world):
     for c, p in ((tom, "/admin"), (tom, "/held"), (maya, "/insights"), (maya, "/admin"), (victor, "/admin"), (victor, "/new")):
         assert c.get(p).status_code == 403, p
     anon = TestClient(app, follow_redirects=False)
-    assert anon.get("/work").status_code == 303 and anon.get("/").status_code == 200 and anon.get("/policy-system").status_code == 200
+    assert anon.get("/work").status_code == 303 and anon.get("/").status_code == 200 and anon.get("/policy-system").status_code == 303 and tom.get("/policy-system").status_code == 200
     assert anon.post("/api/tick").status_code == 401 and anon.get("/api/policy-system/v1/policies?insured=a").status_code == 401 and anon.post("/api/inbound").status_code == 404
     d = must("select d.id from documents d join submissions s on s.id=d.submission_id where s.ref=%s and d.kind='loss_runs'", [ref])["id"]
     assert 'class="hl"' in maya.get(f"/doc/{d}?page=1&quote=Valuation date 12/10/2026").text
@@ -302,3 +304,48 @@ def test_a_model_at_its_limit_goes_to_the_back_of_the_line(world, monkeypatch):
     assert "T08:" in setting("busy_models")[first]
     assert "lite" in agents._chain("Reader")[0][0] and agents._chain("Reviewer")[0][0] != first
     set_setting("busy_models", {})
+
+
+def test_only_the_right_password_signs_in(world):
+    from pathlib import Path
+
+    from app.seed import DEMO_LOGINS
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    for email, password in DEMO_LOGINS.items():
+        assert f"| `{email}` | `{password}` |" in readme
+        assert password not in must("select password_hash from users where email=%s", [email])["password_hash"]
+    email, password = next(iter(DEMO_LOGINS.items()))
+    c = TestClient(app, follow_redirects=False)
+    assert c.post("/signin", data={"email": "nobody@tarnfield.example", "password": password}).status_code == 401
+    assert c.post("/signin", data={"user_id": "1"}).status_code == 422
+    for _ in range(8):
+        r = c.post("/signin", data={"email": email, "password": "wrong-password"})
+        assert r.status_code == 401 and not r.cookies
+    blocked = c.post("/signin", data={"email": email, "password": password})
+    assert blocked.status_code == 401 and "Too many wrong tries" in blocked.text
+    elsewhere = c.post("/signin", data={"email": email.upper(), "password": password}, headers={"x-real-ip": "203.0.113.9"})
+    assert elsewhere.status_code == 303 and c.get("/").headers["location"] == "/work"
+    q("delete from login_failures")
+
+
+def test_super_user_adds_people_and_roles_hold(world):
+    sam, tom = signed_in("Sam"), signed_in("Tom")
+    new = {"name": "Ines Duarte", "title": "Underwriter", "email": "ines@tarnfield.example", "kind": "underwriter", "password": "a-long-password", "limit": "5000000"}
+    assert tom.post("/admin/person/new", data=new).status_code == 403
+    sam.post("/admin/person/new", data=new | {"password": "short"})
+    assert not q("select 1 from users where email='ines@tarnfield.example'")
+    sam.post("/admin/person/new", data=new)
+    ines = must("select * from users where email='ines@tarnfield.example'")
+    c = TestClient(app, follow_redirects=False)
+    assert c.post("/signin", data={"email": ines["email"], "password": "a-long-password"}).status_code == 303
+    assert c.get("/work").status_code == 200 and c.get("/admin").status_code == 403 and c.get("/held").status_code == 403
+    form = {"id": ines["id"], "name": ines["name"], "title": ines["title"], "limit": "5000000"}
+    sam.post("/admin/person", data=form | {"active": "1", "password": "another-long-one"})
+    assert c.get("/work").status_code == 303  # signed out by the password change
+    assert c.post("/signin", data={"email": ines["email"], "password": "a-long-password"}).status_code == 401
+    sam.post("/admin/person", data=form)
+    assert c.post("/signin", data={"email": ines["email"], "password": "another-long-one"}).status_code == 401  # switched off
+    t = person("Tom")
+    sam.post("/admin/person", data={"id": t["id"], "name": t["name"], "title": t["title"], "limit": "10000000", "active": "1", "password": "taken-over-login"})
+    assert person("Tom")["password_hash"] == t["password_hash"]
+    q("delete from login_failures")

@@ -2,16 +2,28 @@
 
 Brokers email insurance submissions to a shared inbox. Four AI agents do the first read. A person makes every decision.
 
-**Live demo:** https://tarnfield-underwriting-weld.vercel.app No password: choose a person on the first page.
+**Live demo:** https://tarnfield-underwriting-weld.vercel.app
+
+## Logins
+
+| Role | Email | Password | What this person sees |
+|---|---|---|---|
+| Underwriting assistant | `maya.okafor@tarnfield.example` | `quarry-harbor-338` | New submissions, held email, passing work on |
+| Underwriter, up to $10 million | `tom.reyes@tarnfield.example` | `meadow-saddle-783` | Files passed to Tom |
+| Underwriter, up to $25 million | `elena.marsh@tarnfield.example` | `anchor-willow-229` | Files passed to Elena |
+| Higher authority | `victor.hale@tarnfield.example` | `lantern-falcon-899` | Referred files, insights, records, agent tests |
+| Super user | `sam.whitlock@tarnfield.example` | `granite-orchard-787` | People, limits, guide, samples. Cannot decide |
+
+These are shared demo logins for made-up people, so they are public on purpose. Their passwords cannot be changed. The super user can add more people, each with a role, a password and, for underwriters, a limit.
 
 Tarnfield Commercial Insurance, its people, its brokers and every submission here are invented.
 
 ## Try it in five minutes
 
-1. Open the link and choose **Sam Whitlock** (super user). Under **Admin**, load the samples. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
-2. Switch to **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
+1. The samples are normally loaded already. If the list is empty, sign in as **Sam Whitlock** (super user) and load them under **Admin**. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
+2. Sign in as **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
 3. Open **Held email** to see two phishing emails that no agent was allowed to open.
-4. Pass **Larkfield Precision Components** to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Switch to each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
+4. Pass **Larkfield Precision Components** to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Sign in as each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
 5. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
 
 ## How it works
@@ -47,11 +59,12 @@ Adding up values, dates, limits, exclusions and authority is plain code (`app/ru
 
 | | Assistant | Underwriter | Higher authority | Super user |
 |---|---|---|---|---|
+| Read a submission and its record | yes | yes | yes | yes |
 | Correct details, ask the broker, pass on | yes | | | |
 | Decide | | up to a personal limit | referred files only | **never** |
 | Release a held email | if not critical | | | yes, including critical |
 | See insights and records | | | yes | yes |
-| Change people, limits and the guide | | | | yes |
+| Add people, set roles, limits and the guide | | | | yes |
 
 The rules about who may decide, and up to what value, are checked three times: on the screen, in the server and in the database itself. The audit trail, decisions and guide versions can be added to but not edited: the database refuses it.
 
@@ -108,8 +121,8 @@ Please challenge these. They are the decisions I would confirm with the client f
 
 **About this demo**
 
-24. Sign-in is one click with no password, so assessors can switch roles. Real use needs the company's single sign-on.
-25. Anyone with the link can use every role, including clearing the demo. There is a daily cap on agent runs.
+24. Sign-in is an email and a password, stored only as a salted scrypt hash, with a pause after eight wrong tries. Every page and action checks the person's role on the server. Real use would replace this with the company's single sign-on.
+25. The demo logins are shared, so anyone who has them can use every role, including clearing the demo. There is a daily cap on agent runs.
 26. Work moves forward while someone has the site open. Adding the optional Resend webhook lets it start without anyone there. A production version would use a job queue.
 27. Files are kept in Postgres to keep the setup small. At real volumes they belong in file storage.
 28. PDF, Excel (.xlsx), CSV, text and picture files up to 8 MB each are accepted. Word files and older Excel files are not.

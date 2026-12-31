@@ -22,9 +22,7 @@ label{display:block;font-size:14px;font-weight:600}input,select,textarea{display
 .flash{background:var(--green-w);color:var(--green);padding:10px 24px;font-weight:600}.flash.bad{background:var(--amber-w);color:var(--amber)}
 h1+.noprint,h1+.notice{margin-top:16px}.scroll+button{margin-top:12px}.list .src{white-space:nowrap}
 .notice{background:var(--amber-w);border-radius:var(--r);padding:10px 14px;max-width:none}.notice.bad{background:var(--red-w)}form.inline{display:inline}
-.people{list-style:none;padding:0;margin:12px 0 24px;display:grid;gap:8px}.people button{display:flex;gap:16px;align-items:center;width:100%;text-align:left;padding:14px 16px;font-weight:400;border-color:var(--line)}.people button:hover{border-color:var(--tarn);background:#fff}.does{display:block;margin-top:2px}
-.signin h2,main.narrow>h2{margin-top:32px}
-.face{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;background:var(--tarn-2)}.face.underwriter{background:#5b4a86}.face.authority{background:#8a3f2b}.face.super{background:#4f5b60}
+main.narrow>h2{margin-top:32px}
 .health{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 28px;margin:16px 0}.health li{display:flex;gap:8px;align-items:baseline;font-size:14px}.health li::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--green)}.health .bad::before{background:var(--red)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}.list{background:var(--card);border-radius:var(--r);font-size:15px}.list th,.list td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}.list thead th{font-size:13px;color:var(--soft);font-weight:600;white-space:nowrap}.list td a{font-weight:600}.list.small{font-size:14px}.list.small td,.list.small th{padding:7px 10px}.list .num,.num{text-align:right;white-space:nowrap}
 .tag{display:inline-block;padding:1px 9px;border-radius:4px;font-size:14px;font-weight:600;background:var(--wash);white-space:nowrap}.tag.quote{background:var(--green-w);color:var(--green)}.tag.decline,.tag.critical{background:var(--red-w);color:var(--red)}.tag.refer,.tag.high{background:#ece7f6;color:#4b3a78}.tag.ask_broker{background:var(--amber-w);color:var(--amber)}.tag.high{background:var(--amber-w);color:var(--amber)}
@@ -59,3 +57,5 @@ details summary{cursor:pointer;font-weight:600;font-size:15px}.plain{padding-lef
 @media(max-width:1000px){main.case{display:block}.right{position:static;height:80vh;margin-bottom:40px}}
 @media(max-width:640px){main,main.case{padding:18px 14px 60px}.top{padding:10px 14px}.sides,.two,.stack.grid{grid-template-columns:1fr}h1{font-size:24px}.history li{grid-template-columns:1fr;gap:0}.values,.values tbody,.values tr{display:block}.values tr{padding:8px 12px;border-bottom:1px solid var(--line)}.values th,.values td{display:block;width:auto!important;border:0;padding:1px 0}}
 @media print{.top,.noprint,.flash{display:none}body{background:#fff}pre{max-height:none}}
+.login{display:grid;gap:14px;justify-items:start;background:#fff;border-radius:var(--r);padding:20px 24px 24px;margin:20px 0;max-width:440px}.login h2{margin:0}.login label,.login .notice{width:100%;margin:0}.who{margin:-6px 0 14px}
+#people h3{margin:28px 0 10px}

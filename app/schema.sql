@@ -11,6 +11,12 @@ create table if not exists users (
   created_at timestamptz not null default now()
 );
 
+alter table users add column if not exists password_hash text;               -- scrypt, never the password itself
+alter table users add column if not exists demo boolean not null default false; -- a shared login published in the README
+
+create table if not exists login_failures (who text not null, at timestamptz not null default now());
+create index if not exists lf_who on login_failures(who, at);
+
 create table if not exists sessions (
   token_hash text primary key,
   user_id int not null references users(id),
