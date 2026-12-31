@@ -441,3 +441,34 @@ def test_choosing_through_the_browser(world):
     assert "<mark>FEIN | 00-4417283</mark>" in c.get(f"/doc/{doc}", params={"quote": "FEIN | 00-4417283"}).text
     r = c.post(f"/s/{word['ref']}/files", files={"files": ("notes.txt", b"Five years, no claims.")})
     assert r.status_code == 303 and must("select count(*) n from emails where subject like %s", [f"[{word['ref']}]%"])["n"] == 1
+
+
+def test_second_broker_arriving_during_the_first_analysis_pauses_both(world):
+    from app import inbox, pipeline
+    from app.db import q
+    inbox.load_samples(["01-clean-manufacturer", "07-duplicate"], person("Sam"))
+    run_all()
+    first = q("select id from submissions order by id")[0]["id"]
+    q("delete from findings where submission_id=%s and kind='duplicate'", [first])  # as if the other one was read after the rules last ran
+    q("update submissions set stage='review', status='preparing' where id=%s", [first])
+    run_all()
+    assert q("select id from findings where submission_id=%s and kind='duplicate' and source='rule' and severity='stop'", [first])
+
+
+def test_complaint_about_the_first_outcome_closes_when_it_changes(world, monkeypatch):
+    from app import agents, inbox, pipeline
+    from app.db import one, q
+    inbox.load_samples(["05-above-authority"], person("Sam"))
+    challenges = [agents.Challenge(title="Should be asked", detail="x", severity="stop", about=kind, clause=None, document=None, page=None, quote=None) for kind in ("recommendation", "risk")]
+    challenges[1].title = "Values look low"
+    monkeypatch.setattr(agents, "reviewer_agent", lambda *a, **k: agents.Review(verdict="challenge", note="Look again.", challenges=challenges))
+    real = pipeline._analyse
+    def analyse(sid, earlier=None):
+        a = real(sid, earlier)
+        if earlier:
+            a.outcome = "ask_broker"
+        return a
+    monkeypatch.setattr(pipeline, "_analyse", analyse)
+    run_all()
+    assert one("select stage from submissions")["stage"] == "done"
+    assert [f["title"] for f in q("select title from findings where source='reviewer'")] == ["Values look low"]

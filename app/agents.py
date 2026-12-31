@@ -405,7 +405,11 @@ FAIR = """
 
 How to treat our own history (this version keeps it)
 - An old decision is not evidence about today. If the broker says a problem has since been fixed, that is news to confirm, not a contradiction.
-- A claim missing from the loss runs, or a new business name, is a question to ask. There is often an ordinary reason. State what differs and what would settle it. Never write that someone lied, hid or misrepresented anything."""
+- A claim missing from the loss runs, or a new business name, is a question to ask. There is often an ordinary reason. State what differs and what would settle it. Never write that someone lied, hid or misrepresented anything.
+
+When to ask the broker
+- Choose ask_broker only when the answer could change the decision. A missing tax ID on its own is not a reason: say so in a finding, and ask for it only if you are writing to the broker anyway.
+- The notes on a type of business are points for the underwriter to weigh. They are not a list of questions to send before every quote."""
 _ACCUSES = re.compile(r"\b(decepti\w*|deceiv\w*|misrepresent\w*|fraud\w*|dishonest\w*|lied)\b", re.I)
 
 
@@ -522,6 +526,7 @@ class Challenge(BaseModel):
     title: str = Field(description="At most 8 words")
     detail: str
     severity: Literal["stop", "check", "note"]
+    about: Literal["risk", "recommendation"] = Field(default="risk", description="risk: something about the business or its documents. recommendation: only that the Analyst chose or argued the outcome wrongly")
     clause: str | None
     document: int | None
     page: int | None

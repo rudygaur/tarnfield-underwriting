@@ -211,3 +211,14 @@ def test_agents_do_not_accuse_people(full):
     assert case("14-history-by-tax-id")["stage"] == "analyse"
     with edition.use("core"):
         assert not agents.accuses("A potential deception.") and "our own history" not in agents._guide_text([])
+
+
+def test_a_missing_tax_id_alone_does_not_hold_a_submission(full):
+    from app import pipeline
+    from app.db import q
+    load("01-clean-manufacturer", "02-missing-loss-runs")
+    a, b = case("01-clean-manufacturer"), case("02-missing-loss-runs")
+    q("update recommendations set outcome='ask_broker'")
+    q("update settings set value='\"older\"' where key='checks'")
+    pipeline._apply_new_checks()
+    assert case("01-clean-manufacturer")["stage"] == "analyse" and case("02-missing-loss-runs")["stage"] == "done", (a, b)

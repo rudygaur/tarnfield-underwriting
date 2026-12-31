@@ -51,7 +51,7 @@ CHECKS = "2026-12-31 pairs"  # change this when the coded rules change, so that 
 
 def _apply_new_checks():
     """Runs once after an update: open submissions get the new coded checks without using any agent."""
-    checks = CHECKS + (" and history, fairly" if edition.full() else "")
+    checks = CHECKS + (" and history, fairly, in proportion" if edition.full() else "")
     if not one("""insert into settings(key,value) values ('checks',%s) on conflict (key) do update set value=excluded.value, updated_at=now()
         where settings.value is distinct from excluded.value returning key""", [Jsonb(checks)]):
         return
@@ -62,13 +62,25 @@ def _apply_new_checks():
         recheck(s["id"])
         draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
         others = [o for o in similar(s["id"]) if o["other_broker"]]
-        latest = must("select summary,reasons_for,reasons_against,review_note from recommendations where submission_id=%s order by id desc limit 1", [s["id"]])
+        latest = must("select outcome,revised,summary,reasons_for,reasons_against,review_note from recommendations where submission_id=%s order by id desc limit 1", [s["id"]])
+        if latest["revised"]:  # the Reviewer's complaint about an outcome that was then changed is no longer open
+            q("delete from findings where submission_id=%s and source='reviewer' and resolved_at is null and title ilike '%%outcome%%'", [s["id"]])
         if agents.accuses(" ".join([latest["summary"], latest["review_note"] or "", *(p["text"] for p in latest["reasons_for"] + latest["reasons_against"])])):
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
             audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The analysis accused someone instead of saying what differs"})
+        elif edition.full() and latest["outcome"] == "ask_broker" and _only_tax_id(s["id"]):
+            q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
+            audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The agents held it for a missing tax ID, which is not a reason on its own"})
         elif draft and (tells_of_others(text := f"{draft['draft_subject']}\n{draft['draft_body']}", others) or history.tells(s["id"], text)):  # written before this rule existed: write it again
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
             audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The drafted request mentioned another broker's submission or our own history"})
+
+
+def _only_tax_id(sid: int) -> bool:
+    """Was the broker asked although no check found anything missing or contradictory, apart from the tax ID?"""
+    found = q("select f.* from findings f join submissions s on s.id=f.submission_id and s.round=f.round where s.id=%s", [sid])
+    asks = [f for f in found if f["severity"] != "note" and (f["kind"] in ("conflict", "security") or f["source"] == "rule" and f["kind"] in ("missing", "history")) and "tax id" not in f["title"].lower()]
+    return not asks and any(f["source"] == "rule" and f["title"].startswith("No tax ID") for f in found)
 
 
 def _sync_if_due() -> str:
@@ -374,6 +386,8 @@ def _analyse(sid: int, earlier: tuple[dict, str] | None = None) -> agents.Analys
                              "detail": f"{f['filename']}, page {flag['page']}. {flag['note']}. It was removed before the agents read the file. Ask the broker where the file came from."},
                              [{"text": flag["quote"], "document_id": f["id"], "page": flag["page"], "quote": flag["quote"], "check": "verified"}])
         for f in a.findings:
+            if f.kind == "duplicate" and similar(sid):  # the coded rule raises this one, and lifts it when a person chooses
+                continue
             _finding(c, sid, s["round"], "analyst", {**f.model_dump(), "detail": f.text}, [point(f)] if f.quote else [])
         q("insert into recommendations(submission_id,round,outcome,summary,reasons_for,reasons_against,revised,guide_version,analysis) values (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
           [sid, s["round"], a.outcome, a.summary, Jsonb([point(p) for p in a.reasons_for]), Jsonb([point(p) for p in a.reasons_against]), bool(earlier), s["guide_version"],
@@ -406,7 +420,10 @@ def review(sid: int):
             _finding(c, sid, s["round"], "reviewer", {**x.model_dump(), "kind": "other"}, ev)
         audit("Reviewer agent", "Agreed" if r.verdict == "agree" else "Challenged the recommendation", submission=sid, detail={"note": r.note}, c=c)
     if r.verdict == "challenge" and not rec["revised"]:
-        _analyse(sid, (rec["analysis"], r.note + "\n" + "\n".join(f"- {x.title}: {x.detail}" for x in r.challenges)))
+        again = _analyse(sid, (rec["analysis"], r.note + "\n" + "\n".join(f"- {x.title}: {x.detail}" for x in r.challenges)))
+        if again.outcome != rec["outcome"]:  # a complaint about the first outcome has been dealt with. The note and the run keep it on record
+            q("delete from findings where submission_id=%s and round=%s and source='reviewer' and resolved_at is null and title = any(%s)", [sid, s["round"], [x.title[:160] for x in r.challenges if x.about == "recommendation"]])
+    recheck(sid)  # another submission for the same business may have arrived while the agents were working
     q("update recommendations set review_note=%s where id=(select max(id) from recommendations where submission_id=%s)", [r.note, sid])
     q("update submissions set stage='done', status='assistant', prepared_at=now(), last_error=null where id=%s", [sid])
     audit("System", "Ready for an underwriting assistant", submission=sid, detail={"tiv": money(must("select tiv from submissions where id=%s", [sid])["tiv"])})
