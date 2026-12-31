@@ -2,7 +2,7 @@
 
 Brokers email insurance submissions to a shared inbox. Four AI agents do the first read. A person makes every decision.
 
-**Live demo:** see the link in the repository's *About* box. No password: choose a person on the first page.
+**Live demo:** https://tarnfield-underwriting-weld.vercel.app No password: choose a person on the first page.
 
 Tarnfield Commercial Insurance, its people, its brokers and every submission here are invented.
 
