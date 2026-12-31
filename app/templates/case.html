@@ -2,7 +2,7 @@
 {% block title %}{{ s.ref }} {{ s.insured }}{% endblock %}
 {% block width %}case{% endblock %}
 {% macro src(x, label='') -%}
-{% if x.document_id and x.document_id in doc %}<button type="button" class="src" data-doc="{{ x.document_id }}" data-page="{{ x.page or 1 }}" data-quote="{{ x.quote or '' }}">{{ label or (doc[x.document_id].filename ~ ', p. ' ~ (x.page or 1)) }}</button>{% elif x.quote %}<button type="button" class="src" data-mail="{{ s.ref }}" data-quote="{{ x.quote }}">{{ label or 'Email' }}</button>{% endif %}
+{% if x.document_id and x.document_id in doc %}<button type="button" class="src" data-doc="{{ x.document_id }}" data-page="{{ x.page or 1 }}" data-quote="{{ x.quote or '' }}">{{ label or (doc[x.document_id].filename ~ ', p. ' ~ (x.page or 1)) }}</button>{% elif x.quote and x.email is sameas false %}<span class="soft" title="{{ x.quote }}">From a system lookup</span>{% elif x.quote %}<button type="button" class="src" data-mail="{{ s.ref }}" data-quote="{{ x.quote }}">{{ label or 'Email' }}</button>{% endif %}
 {%- endmacro %}
 {% macro side(title, points, cls) %}
 <div class="side {{ cls }}"><h3>{{ title }}</h3>{% if points %}<ul>{% for p in points %}<li>{{ p.text }} <span class="cite">{% if p.clause and p.clause in clauses %}<span class="clause" title="{{ clauses[p.clause].title }}: {{ clauses[p.clause].text }}">{{ p.clause }}</span>{% endif %}{{ src(p) }}{% if p.check == 'unverified' %}<span class="warn">Quote not matched</span>{% elif p.check == 'image' %}<span class="soft">From a scan</span>{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="empty">Nothing found.</p>{% endif %}</div>
