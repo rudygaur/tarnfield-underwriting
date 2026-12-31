@@ -2,9 +2,9 @@
 {% block title %}Record {{ s.ref }}{% endblock %}
 {% block width %}narrow record{% endblock %}
 {% block main %}
-<p class="crumb"><a href="/s/{{ s.ref }}">{{ s.ref }}</a> / Record</p>
+<p class="crumb"><a href="{{ base() }}/s/{{ s.ref }}">{{ s.ref }}</a> / Record</p>
 <h1>{{ s.insured }}: full record</h1>
-<p class="noprint"><a class="button" href="/s/{{ s.ref }}/record.json">Download as JSON</a> <button type="button" data-print>Print</button></p>
+<p class="noprint"><a class="button" href="{{ base() }}/s/{{ s.ref }}/record.json">Download as JSON</a> <button type="button" data-print>Print</button></p>
 <dl class="facts"><div><dt>Reference</dt><dd>{{ s.ref }}</dd></div><div><dt>Status</dt><dd>{{ STATUS[s.status] }}</dd></div><div><dt>Insured value</dt><dd>{{ s.tiv|money }}</dd></div><div><dt>Guide</dt><dd>Version {{ s.guide_version }}</dd></div></dl>
 <section><h2>Decisions by people</h2>{% for d in decisions %}<div class="decided {{ d.outcome }}"><h3>{{ OUTCOME[d.outcome] }}</h3><p>{{ d.reason }}</p><small>{{ d.name }}, {{ ROLE[d.role] }}, {{ d.created_at|when }}. Limit then: {{ d.limit_at_time|money if d.limit_at_time else 'none' }}. Insured value then: {{ d.tiv_at_time|money }}. Guide version {{ d.guide_version }}.{% if d.agreed is not none %} {{ 'Agreed with' if d.agreed else 'Differed from' }} the agents.{% endif %}</small><details><summary>What they saw when they decided</summary><pre>{{ d.snapshot|pretty }}</pre></details></div>{% else %}<p class="empty">No decision yet.</p>{% endfor %}</section>
 <section><h2>Documents</h2><ul class="plain">{% for d in docs %}<li>{{ d.filename }}, {{ KIND.get(d.kind, 'not classified')|lower }}<br><code>SHA-256 {{ d.sha256 }}</code></li>{% endfor %}</ul></section>

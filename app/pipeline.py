@@ -8,11 +8,13 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
-from . import agents, inbox, phishing, policy
+from . import agents, edition, history, inbox, phishing, policy
 from . import documents as docs
 from .db import audit, must, one, q, set_setting, setting, tx
 from .guide import money
+from .guide_full import classify, relevant
 from .rules import address_key, allowed_outcomes, check_rules, incurred, name_key, relate, schedule_total, tax_key, tells_of_others, total_value
+from .rules_full import against_history, more_rules
 
 LEASE = "4 minutes 50 seconds"  # just under the longest a request may run
 MAX_ATTEMPTS = 3
@@ -146,7 +148,7 @@ def accept(email_id: int, actor: Any = "System"):
         else:
             n = must("select nextval(pg_get_serial_sequence('submissions','id')) n", [], c)["n"]
             sid = must("""insert into submissions(id,ref,email_id,broker_name,broker_email,guide_version,received_at,sample_key) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
-                       [n, f"TCI-{1000 + n}", email_id, m["from_name"], m["from_addr"], guide, m["received_at"], m["sample_key"]], c)["id"]
+                       [n, f"{edition.ref_prefix()}-{1000 + n}", email_id, m["from_name"], m["from_addr"], guide, m["received_at"], m["sample_key"]], c)["id"]
         q("update emails set submission_id=%s where id=%s", [sid, email_id], c)
         for f, p in parsed:
             q("update documents set submission_id=%s, readable=%s, flags=%s where id=%s", [sid, p["readable"], Jsonb(p["flags"]), f["id"]], c)
@@ -252,7 +254,18 @@ def rules_for(sid: int) -> tuple[list[dict], list[str], dict]:
     text = case_email(sid) + "\n" + "\n".join(p["text"] for f in files for p in f["pages"])
     found = check_rules(values, locs, claims, {f["kind"] for f in files}, s["received_at"].date(), guide["rules"], top, text,
                         similar(sid), [f["filename"] for f in files if f["readable"] == "none"], unopened_links(sid))
+    if edition.full():
+        received = s["received_at"].date()
+        found += more_rules(values, locs, claims, received, guide["rules"]) + against_history(values, claims, history.for_rules(sid), received)
     return found, allowed_outcomes(found), {"total_insured_value": total_value(values, locs), "schedule_total": schedule_total(locs), "claims": len(claims), "claims_cost": incurred(claims)}
+
+
+def clauses_of(s: dict) -> list[dict]:
+    """The guide this submission is judged by. In the full version the agents get only the types of business that could apply."""
+    clauses = must("select clauses from guide_versions where version=%s", [s["guide_version"]])["clauses"]
+    if not edition.full():
+        return clauses
+    return relevant(clauses, classify({k: v["value"] for k, v in values_of(s["id"]).items()}, _table("locations", s["id"], s["round"])))
 
 
 def _table(name: str, sid: int, round: int) -> list[dict]:
@@ -323,6 +336,7 @@ def read(sid: int):
         q("update submissions set insured=%s, state=%s, need_by=%s, effective=%s, stage='analyse' where id=%s", [got.get("insured_name") or UNNAMED[1], got.get("state"), _date(got.get("need_by")), _date(got.get("effective_date")), sid], c)
         checks = q("select check_result, count(*) n from extracted_values where submission_id=%s and current group by 1", [sid], c)
         audit("Reader agent", "Documents read", submission=sid, detail={r["check_result"]: r["n"] for r in checks} | {"locations": len(d.locations), "claims": len(d.claims)}, c=c)
+    history.link(sid)
     recheck(sid)
     recheck_linked(sid)
 
@@ -338,7 +352,7 @@ def _analyse(sid: int, earlier: tuple[dict, str] | None = None) -> agents.Analys
     s = must("select * from submissions where id=%s", [sid])
     found, allowed, totals = rules_for(sid)
     files, email = case_files(sid, content=True), case_email(sid)
-    clauses = must("select clauses from guide_versions where version=%s", [s["guide_version"]])["clauses"]
+    clauses = clauses_of(s)
     tools = {"rules": lambda: {"findings": found, "allowed": allowed, "totals": totals}, "policies": policy.look_up, "similar": lambda: [{k: str(v) if hasattr(v, "isoformat") else v for k, v in x.items() if k not in ("id", "stage", "round", "tax_id")} for x in similar(sid)] or "None found."}
     a, overruled = agents.analyst_agent(files, email, record_for(sid, s["round"]), clauses, tools, sid, s["round"], earlier)
     ids = {f["n"]: f["id"] for f in files}
@@ -376,7 +390,7 @@ def review(sid: int):
     s = must("select * from submissions where id=%s", [sid])
     files, email = case_files(sid, content=True), case_email(sid)
     rec = must("select * from recommendations where submission_id=%s order by id desc limit 1", [sid])
-    clauses = must("select clauses from guide_versions where version=%s", [s["guide_version"]])["clauses"]
+    clauses = clauses_of(s)
     found, _, _ = rules_for(sid)
     r = agents.reviewer_agent(files, email, record_for(sid, s["round"]), rec["analysis"], [{k: f[k] for k in ("title", "detail", "clause")} for f in found], clauses, sid, s["round"])
     ids = {f["n"]: f["id"] for f in files}

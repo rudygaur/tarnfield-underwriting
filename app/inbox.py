@@ -10,7 +10,7 @@ import httpx
 from psycopg.types.json import Jsonb
 
 from . import documents as docs
-from . import phishing
+from . import edition, phishing
 from .db import audit, must, one, q, set_setting, setting, tx
 
 API = "https://api.resend.com"
@@ -58,6 +58,8 @@ def fetch(email_id: str, c: httpx.Client | None = None) -> bool:
         with httpx.Client(timeout=25) as c2:
             return fetch(email_id, c2)
     m = _get(c, f"/emails/receiving/{email_id}")
+    if f"[{'TCI' if edition.full() else 'TCF'}-" in (m.get("subject") or ""):
+        return False  # both versions share one inbox: this is a reply to a question the other one asked
     files = []
     for a in m.get("attachments") or []:
         name = a.get("filename") or "attachment"
@@ -112,7 +114,7 @@ def store(*, provider_id: str, source: str, from_addr: str, files: list[tuple[st
 
 
 def find_thread(subject: str) -> dict | None:
-    m = re.search(r"\[(TCI-\d+)\]", subject or "")
+    m = re.search(rf"\[({edition.ref_prefix()}-\d+)\]", subject or "")
     return one("select * from submissions where ref=%s", [m[1]]) if m else None
 
 
@@ -123,7 +125,7 @@ def load(email_id: int) -> dict:
 
 
 def samples() -> list[dict]:
-    return json.loads((SAMPLES / "index.json").read_text())
+    return [s for s in json.loads((SAMPLES / "index.json").read_text()) if edition.full() or not s.get("full_only")]
 
 
 def load_samples(keys: list[str], actor) -> int:

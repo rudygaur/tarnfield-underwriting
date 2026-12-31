@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Appetite guide{% endblock %}
+{% block main %}
+<h1>Appetite guide</h1>
+<p class="lead">Version {{ g.version }}, {{ g.clauses|length }} clauses. It is invented for this project. The agents get every general, property, liability and submission clause, and the types of business that match the file.</p>
+<label class="narrowfield noprint">Filter<input type="search" data-filter=".clauses tr" placeholder="Try alcohol, roof or warehouse"></label>
+<p class="hint">Jump to: {% for k, name in SECTIONS.items() %}<a href="#{{ k }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% for k, name in SECTIONS.items() %}<section id="{{ k }}"><h2>{{ name }}</h2><div class="scroll"><table class="list small clauses"><tbody>
+{% for c in g.clauses if c.id.startswith(k ~ '-') %}<tr><td class="day"><span class="clause">{{ c.id }}</span></td><td><b>{{ c.title }}</b></td><td>{% if c.stance %}<span class="tag {{ {'decline': 'decline', 'refer': 'refer', 'preferred': 'quote', 'accept': ''}[c.stance] }}">{{ STANCE[c.stance] }}</span> {{ c.text.split('. ', 1)[1] if '. ' in c.text else '' }}{% else %}{{ c.text }}{% endif %}</td><td class="soft">{{ {'code': 'Checked by code', 'agent': 'Always judged by the agents', 'agent_if': 'Raised by the agents when the file gives a reason'}[c.by] }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endfor %}
+{% endblock %}

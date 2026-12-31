@@ -371,5 +371,69 @@
    ],
    "tiv": 7300000
   }
+ },
+ {
+  "key": "14-history-by-tax-id",
+  "title": "Brightwater Millwork",
+  "tests": "A new name, but the tax ID matches a business we declined, and the loss runs leave out a fire we know about",
+  "from_name": "Priya Raman",
+  "from_addr": "priya.raman@northgatebrokers.example",
+  "reply_to": "",
+  "subject": "New submission: Brightwater Millwork Inc, property and GL, eff 2/12/2027",
+  "body": "Hello,\n\nPlease find a new submission for Brightwater Millwork Inc of Grand Rapids, Michigan, a maker of kitchen cabinets and wood trim.\n\nThey had one dust collector fire in 2023, which is closed. The collector has since been moved outside and spark detection was added. Nothing else to report.\n\nApplication, schedule of values and five years of loss runs are attached. Terms by January 22, 2027 would be appreciated.\n\nPriya Raman\nNorthgate Brokers",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "ask_broker",
+    "refer"
+   ],
+   "kinds": [
+    "history"
+   ],
+   "tiv": 4900000
+  },
+  "full_only": true
+ },
+ {
+  "key": "15-fuller-guide",
+  "title": "Copper Lantern Taverns",
+  "tests": "Nothing excluded, but the fuller guide has clauses for alcohol sales, late closing and solid fuel cooking",
+  "from_name": "Joanna Feld",
+  "from_addr": "joanna.feld@harborpine.example",
+  "reply_to": "",
+  "subject": "Copper Lantern Taverns LLC - property and GL, eff 2/15/2027",
+  "body": "Hello,\n\nCopper Lantern Taverns LLC runs three neighborhood taverns in Columbus, Ohio. Well-run family business, 14 years with the same managers.\n\nKitchens at all three have hoods. The Parsons Ave kitchen also has a wood-fired oven, added last year. Closing time is 1 am on Fridays and Saturdays, midnight on other days.\n\nApplication, schedule of values and five years of loss runs are attached. Terms by January 25, 2027 please.\n\nJoanna Feld\nHarbor Pine Insurance",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "refer",
+    "ask_broker"
+   ],
+   "kinds": [
+    "appetite"
+   ],
+   "tiv": 5150000
+  },
+  "full_only": true
  }
 ]

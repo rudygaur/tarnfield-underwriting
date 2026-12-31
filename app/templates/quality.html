@@ -5,6 +5,6 @@
 <p class="lead">{{ rows|length }} samples with answers written in advance. This compares them with what the agents really produced on the last run.</p>
 <dl class="numbers"><div><dt>Checks passed</dt><dd>{{ passed }} of {{ total }}</dd></div><div><dt>Samples finished</dt><dd>{{ rows|selectattr('tests')|list|length }} of {{ rows|length }}</dd></div></dl>
 <div class="scroll"><table class="list"><thead><tr><th>Sample</th><th>What it tests</th><th>Result</th></tr></thead><tbody>
-{% for r in rows %}<tr><td>{% if r.ref %}<a href="/s/{{ r.ref }}">{{ r.x.title }}</a>{% else %}{{ r.x.title }}{% endif %}<small>{{ r.state }}</small></td><td>{{ r.x.tests }}</td><td><ul class="plain tests">{% for name, ok, got in r.tests %}<li class="{{ 'pass' if ok else 'fail' }}">{{ 'Pass' if ok else 'Fail' }}: {{ name }}{% if not ok %} <span class="soft">(got {{ got }})</span>{% endif %}</li>{% endfor %}</ul></td></tr>{% endfor %}
+{% for r in rows %}<tr><td>{% if r.ref %}<a href="{{ base() }}/s/{{ r.ref }}">{{ r.x.title }}</a>{% else %}{{ r.x.title }}{% endif %}<small>{{ r.state }}</small></td><td>{{ r.x.tests }}</td><td><ul class="plain tests">{% for name, ok, got in r.tests %}<li class="{{ 'pass' if ok else 'fail' }}">{{ 'Pass' if ok else 'Fail' }}: {{ name }}{% if not ok %} <span class="soft">(got {{ got }})</span>{% endif %}</li>{% endfor %}</ul></td></tr>{% endfor %}
 </tbody></table></div>
 {% endblock %}

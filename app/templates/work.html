@@ -5,7 +5,7 @@
 {% if health %}
 <ul class="health">{% for h in health %}<li class="{{ 'ok' if h.ok else 'bad' }}"><b>{{ h.name }}</b><span>{{ h.text }}</span></li>{% endfor %}</ul>
 {% endif %}
-{% if held_count %}<p class="notice"><b>{{ held_count }} email{{ '' if held_count == 1 else 's' }} held as possible phishing.</b> No agent has opened the attachments. <a href="/held">Look at held email</a></p>{% endif %}
+{% if held_count %}<p class="notice"><b>{{ held_count }} email{{ '' if held_count == 1 else 's' }} held as possible phishing.</b> No agent has opened the attachments. <a href="{{ base() }}/held">Look at held email</a></p>{% endif %}
 {% for title, hint, rows in groups %}
 <section class="queue">
 <h2>{{ title }} <span class="n">{{ rows|length }}</span></h2>{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
@@ -13,7 +13,7 @@
 <div class="scroll"><table class="list">
 <thead><tr><th>Business</th><th>Broker</th><th class="num">Insured value</th><th>Agents recommend</th><th>Open points</th><th>Where it is</th><th>Needed by</th><th>Cover starts</th></tr></thead>
 <tbody>{% for s in rows %}
-<tr><td><a href="/s/{{ s.ref }}">{{ 'New submission' if s.insured == 'Reading…' else s.insured }}</a><small>{{ s.ref }}{% if s.state %} · {{ s.state }}{% endif %} · {{ s.received_at|ago }}</small></td>
+<tr><td><a href="{{ base() }}/s/{{ s.ref }}">{{ 'New submission' if s.insured == 'Reading…' else s.insured }}</a><small>{{ s.ref }}{% if s.state %} · {{ s.state }}{% endif %} · {{ s.received_at|ago }}</small></td>
 <td>{{ s.broker_name or s.broker_email }}</td>
 <td class="num">{{ s.tiv|money if s.tiv is not none else '–' }}</td>
 <td>{% if s.recommended and s.status != 'preparing' %}<span class="tag {{ s.recommended }}">{{ OUTCOME[s.recommended] }}</span>{% else %}–{% endif %}</td>
@@ -22,7 +22,7 @@
 <td class="day">{{ s.need_by or '–' }}</td>
 <td class="day">{{ s.effective or '–' }}{% if s.effective and s.starts_in <= 14 and s.status not in ('quoted', 'declined', 'closed') %}<small class="stop">{{ 'Date has passed' if s.starts_in < 0 else 'Today' if s.starts_in == 0 else 'In ' ~ s.starts_in ~ (' day' if s.starts_in == 1 else ' days') }}</small>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div>
-{% else %}<p class="empty">Nothing here.{% if loop.first and user.role == 'assistant' and address %} Send an email with documents to <b>{{ address }}</b>, or <a href="/new">add files by hand</a>.{% elif loop.first and user.role == 'super' %} <a href="/admin">Load the samples</a> to begin.{% endif %}</p>{% endif %}
+{% else %}<p class="empty">Nothing here.{% if loop.first and user.role == 'assistant' and address %} Send an email with documents to <b>{{ address }}</b>, or <a href="{{ base() }}/new">add files by hand</a>.{% elif loop.first and user.role == 'super' %} <a href="{{ base() }}/admin">Load the samples</a> to begin.{% endif %}</p>{% endif %}
 </section>
 {% endfor %}
 {% endblock %}

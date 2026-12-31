@@ -1,11 +1,12 @@
 // Three jobs: keep work moving while a page is open, refresh when something changes, and show documents beside the case.
+const base = document.body.dataset.base;
 const $ = (s, el = document) => el.querySelector(s);
 
 // --- documents ---
 const viewer = $('#viewer');
 async function open(b) {
   const d = b.dataset, quote = encodeURIComponent(d.quote || '');
-  const url = d.mail ? `/mail/${d.mail}?quote=${quote}` : `/doc/${d.doc}?page=${d.page || 1}&quote=${quote}`;
+  const url = d.mail ? `${base}/mail/${d.mail}?quote=${quote}` : `${base}/doc/${d.doc}?page=${d.page || 1}&quote=${quote}`;
   const r = await fetch(url);
   viewer.innerHTML = r.ok ? await r.text() : '<p class="notice bad">This document could not be opened.</p>';
   document.querySelectorAll('.tabs button').forEach((t) => t.toggleAttribute('aria-current', d.mail ? t.dataset.mail === d.mail : t.dataset.doc === d.doc));
@@ -47,15 +48,15 @@ if ('signedIn' in document.body.dataset) {
     if (v === seen) return;
     seen = v;
     if (typing || document.querySelector('details.act[open]')) { live.textContent = 'Something changed. Reload when you have finished writing.'; live.classList.remove('bad'); live.hidden = false; }
-    else if (document.querySelector('[data-live], .working') || ['/work', '/held', '/admin/quality', '/insights'].includes(location.pathname)) { sessionStorage.scroll = scrollY; location.reload(); }
+    else if (document.querySelector('[data-live], .working') || ['/work', '/held', '/admin/quality', '/insights'].includes(location.pathname.slice(base.length))) { sessionStorage.scroll = scrollY; location.reload(); }
   };
   if (sessionStorage.scroll) { scrollTo(0, +sessionStorage.scroll); sessionStorage.removeItem('scroll'); }
   (async () => { // do the work, one piece at a time
     for (;;) {
       if (!document.hidden) {
         try {
-          const r = await fetch('/api/tick', { method: 'POST' });
-          if (r.status === 401) { location.href = '/'; return; }
+          const r = await fetch(base + '/api/tick', { method: 'POST' });
+          if (r.status === 401) { location.href = base + '/'; return; }
           const t = await r.json();
           if (t.note) { live.textContent = t.note; live.classList.add('bad'); live.hidden = false; } else if (live.classList.contains('bad')) live.hidden = true;
           changed(t.version);
@@ -65,5 +66,11 @@ if ('signedIn' in document.body.dataset) {
       await sleep(10);
     }
   })();
-  (async () => { for (;;) { await sleep(5); if (!document.hidden) try { changed((await (await fetch('/api/version')).json()).version); } catch { /* as above */ } } })();
+  (async () => { for (;;) { await sleep(5); if (!document.hidden) try { changed((await (await fetch(base + '/api/version')).json()).version); } catch { /* as above */ } } })();
 }
+
+for (const box of document.querySelectorAll('[data-filter]')) box.addEventListener('input', () => {
+  const want = box.value.trim().toLowerCase();
+  for (const row of document.querySelectorAll(box.dataset.filter)) row.hidden = !row.textContent.toLowerCase().includes(want);
+  for (const part of document.querySelectorAll('section[id]')) part.hidden = !part.querySelector('tr:not([hidden])');
+});

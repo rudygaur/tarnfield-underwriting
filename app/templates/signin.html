@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Agents do the first read.<br>A person makes every decision.</h1>
 <p class="lead">Broker submissions arrive by email. Agents check them for phishing, read the documents, test them against the appetite guide and argue both sides. What you see next depends on your role.</p>
-<form method="post" action="/signin" class="login">
+<form method="post" action="{{ base() }}/signin" class="login">
 <h2>Sign in</h2>
 {% if why %}<p class="notice bad" role="alert">{{ why }}</p>{% endif %}
 <label>Email<input name="email" type="email" autocomplete="username" required value="{{ email or '' }}"{% if not why %} autofocus{% endif %}></label>
@@ -12,4 +12,5 @@
 <button class="primary">Sign in</button>
 </form>
 <p class="hint">Assessing this demo? There is a login for every role in the project's README. Tarnfield, its people, its brokers and every submission are invented. Do not send real customer data.</p>
+<p class="hint">{% if full() %}This is the full version, with one history for each business and a much fuller appetite guide. <a href="/">Open the first version</a>{% else %}<a href="/full">Open the full version</a>, with one history for each business and a much fuller appetite guide{% endif %}. The same logins work in both.</p>
 {% endblock %}

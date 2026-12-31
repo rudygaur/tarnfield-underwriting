@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Businesses{% endblock %}
+{% block main %}
+<h1>Businesses</h1>
+<p class="lead">One history for each business, matched by its federal tax ID. A new name or a new broker does not start a new history.</p>
+<form method="get" class="filter noprint"><label>Name or tax ID<input name="find" value="{{ find }}"></label><button>Search</button></form>
+{% if rows %}<div class="scroll"><table class="list"><thead><tr><th>Business</th><th>Tax ID</th><th class="num">Submissions here</th><th class="num">Brokers</th><th class="num">Earlier records</th><th class="num">Known claims cost</th><th>Last heard from</th></tr></thead><tbody>
+{% for b in rows %}<tr><td><a href="{{ base() }}/business/{{ b.id }}"><b>{{ b.latest_name or b.name }}</b></a>{% if b.latest_name and b.latest_name != b.name %}<small>Also on record as {{ b.name }}</small>{% endif %}</td><td><code>{{ tax(b.tax_id) }}</code></td><td class="num">{{ b.n }}</td><td class="num">{{ b.brokers }}</td><td class="num">{{ b.past }}</td><td class="num">{{ b.past_cost|money if b.past_cost else '–' }}</td><td>{{ b.last|ago if b.last else 'Before this app' }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">{{ 'No business matches that.' if find else 'No business yet. One is added when a submission gives a tax ID.' }}</p>{% endif %}
+{% endblock %}

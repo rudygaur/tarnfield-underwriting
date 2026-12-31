@@ -386,8 +386,11 @@ class Analysis(BaseModel):
     broker_request: BrokerRequest | None = Field(description="A ready-to-send email, only when something is needed from the broker")
 
 
+JUDGE = {"code": "checked by code", "agent": "YOU judge this one", "agent_if": "optional: raise a finding with it only if the file gives a reason, otherwise leave it out"}
+
+
 def _guide_text(clauses: list[dict]) -> str:
-    return "\n".join(f"{c['id']} {c['title']} ({'checked by code' if c['by'] == 'code' else 'YOU judge this one'}): {c['text']}" for c in clauses)
+    return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses)
 
 
 ANALYST = """You are the Analyst agent at Tarnfield Commercial Insurance. You prepare a commercial property and liability submission for an underwriter. A person makes the decision. Your job is to make that decision quick and well informed.
