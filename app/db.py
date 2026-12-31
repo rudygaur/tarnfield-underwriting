@@ -14,6 +14,7 @@ from psycopg_pool import ConnectionPool
 
 Row = dict[str, Any]
 SCHEMA = (pathlib.Path(__file__).parent / "schema.sql").read_text()
+SPACE = "tarnfield"  # our tables live in their own Postgres schema, so a database shared with another project is safe
 _pool: Any = None
 _lock = threading.Lock()
 
@@ -58,12 +59,14 @@ def _prepare(p: Any):
 
     version = hashlib.sha256(SCHEMA.encode()).hexdigest()[:16]
     with p.connection() as c:
-        exists = c.execute("select to_regclass('public.settings') t").fetchone()
+        c.execute(f"set local search_path to {SPACE}")  # type: ignore[arg-type]
+        exists = c.execute("select to_regclass(%s) t", [f"{SPACE}.settings"]).fetchone()
         if exists and exists["t"]:
             row = c.execute("select value from settings where key='schema'").fetchone()
             if row and row["value"] == version:
                 return
         c.execute("select pg_advisory_xact_lock(771001)")
+        c.execute(f"create schema if not exists {SPACE}")  # type: ignore[arg-type]
         c.execute(SCHEMA)  # type: ignore[arg-type]
         seed(c)
         c.execute("insert into settings(key,value) values ('schema',%s) on conflict (key) do update set value=excluded.value", [Jsonb(version)])
@@ -73,6 +76,7 @@ def _prepare(p: Any):
 def tx():
     """One transaction: everything inside is saved together or not at all."""
     with pool().connection() as c:
+        c.execute(f"set local search_path to {SPACE}")  # type: ignore[arg-type]  # per transaction, because Neon's pooler shares sessions
         yield c
 
 

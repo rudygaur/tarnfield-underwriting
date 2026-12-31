@@ -17,6 +17,8 @@ def database():
     with psycopg.connect(f"{SERVER}/postgres", autocommit=True) as c:
         c.execute("drop database if exists tarnfield_test with (force)")
         c.execute("create database tarnfield_test")
+    with psycopg.connect(f"{SERVER}/tarnfield_test", autocommit=True) as c:  # another project already uses this database
+        c.execute("create table users (id serial primary key, email text); insert into users(email) values ('someone@else.example')")
     yield
     from app import db
     if db._pool:

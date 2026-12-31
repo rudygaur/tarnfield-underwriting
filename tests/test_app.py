@@ -281,3 +281,9 @@ def test_two_workers_never_take_the_same_job(world):
     run_all()
     assert must("select count(*) n from agent_runs where agent='Reader'")["n"] == 2
     assert must("select count(*) n from submissions where stage='done'")["n"] == 2
+
+
+def test_another_projects_tables_are_left_alone(world):
+    from app.db import q
+    assert q("select id, email from public.users") == [{"id": 1, "email": "someone@else.example"}]
+    assert [r["t"] for r in q("select table_name t from information_schema.tables where table_schema='public'")] == ["users"]
