@@ -2,7 +2,20 @@
 
 Brokers email insurance submissions to a shared inbox. Four AI agents do the first read. A person makes every decision.
 
-**Live demo:** https://tarnfield-underwriting-weld.vercel.app
+There are two versions, on one site and with the same logins:
+
+| | First version | Full version |
+|---|---|---|
+| **Open it** | https://tarnfield-underwriting-weld.vercel.app | https://tarnfield-underwriting-weld.vercel.app/full |
+| Four agents, phishing checks, roles, limits, policy system | yes | yes |
+| Appetite guide | 12 clauses | 143 clauses, including 80 types of business |
+| One history for each business, matched by tax ID | | yes |
+| Samples | 13 | 15 |
+| References | `TCI-1001` | `TCF-1001` |
+
+**If you only open one, open the full version.** The first version stays as it was, to show the smallest thing that does the job. Each has its own tables, so nothing you do in one changes the other.
+
+More to read: [technical document](docs/Tarnfield-Technical-Document.pdf), [functional document](docs/Tarnfield-Functional-Document.pdf), [demo script](docs/Tarnfield-Demo-Script.pdf).
 
 ## Logins
 
@@ -20,6 +33,8 @@ Tarnfield Commercial Insurance, its people, its brokers and every submission her
 
 ## Try it in five minutes
 
+Steps 1 to 7 work in both versions. Steps 8 and 9 need the full version.
+
 1. The samples are normally loaded already. If the list is empty, sign in as **Sam Whitlock** (super user) and load them under **Admin**. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
 2. Sign in as **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
 3. Open **Held email** to see two phishing emails that no agent was allowed to open.
@@ -27,6 +42,8 @@ Tarnfield Commercial Insurance, its people, its brokers and every submission her
 5. Open **Marlowe Tile Supply**: the application is a Word file, and the claims history was only shared as a Google Drive link. The agents say so instead of opening the link.
 6. Pass the **Larkfield** file you kept to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Sign in as each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
 7. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
+8. In the full version, open **Brightwater Millwork**. The name is new, but the tax ID belongs to a business Tarnfield declined in 2024 under another name, and the new loss runs leave out a fire we already know about. **Business history** shows everything in one place.
+9. Open **Copper Lantern Taverns**. Nothing in it is excluded, but the fuller guide refers bars that earn more than 30% from alcohol. **Guide** lists every clause.
 
 ## How it works
 
@@ -100,6 +117,34 @@ Code compares every new submission with the earlier ones: tax ID first, then nam
 
 Brokers never learn about each other. A drafted request that hints at another broker is sent back to the agent, and a person's message that names one is refused.
 
+### One history for each business (full version)
+
+A federal tax ID stays the same when a business changes its name or its broker, so that is what the full version matches on. The **Businesses** page puts everything for one tax ID together: names used, brokers, earlier submissions, policies, decisions with their reasons, and claims from every source.
+
+New files are compared with that history, by code:
+
+| What it finds | What happens |
+|---|---|
+| A claim we know about is missing from the new loss runs, for years they say they cover | A stop: no quote until it is explained |
+| The form says nothing was cancelled, but our own records show it | A stop: no quote until it is explained |
+| We declined this business before | A check for the underwriter, with the reason given then |
+| The tax ID is known under another name | A check for the underwriter |
+| A message to the broker uses something only our history shows, such as the earlier name or decision | It is refused. The agent, or the person, has to ask openly instead |
+| An agent accuses someone of deceiving us | It is sent back. It may say what differs and what would settle it |
+| The file gives no tax ID | Nothing is matched. If the name fits a business we know, a person can link them and has to say how they know |
+
+### The fuller appetite guide (full version)
+
+| Section | Clauses | About |
+|---|---|---|
+| G | 12 | The first version's guide, unchanged |
+| P | 24 | Property: roofs, sprinklers, cooking, storage, dust, wind, earthquake |
+| L | 17 | Liability: subcontractors, alcohol, imports, new businesses |
+| S | 10 | The submission: tax ID, signatures, repeated claims, fair treatment |
+| C | 80 | Types of business, each marked Preferred, Accept, Refer or Decline |
+
+Code checks what can be counted or looked up. The agents get the other clauses, but only the types of business that match the file, so that the guide does not drown the documents. The super user can change every number and every type of business. Each change makes a new version, and old decisions keep the version they were made with.
+
 ## Assumptions
 
 Please challenge these. They are the decisions I would confirm with the client first.
@@ -107,7 +152,7 @@ Please challenge these. They are the decisions I would confirm with the client f
 **About the business**
 
 1. "US commercial property and liability" means new business for mid-sized firms. Renewals, mid-term changes and claims handling are out of scope.
-2. The appetite guide was not supplied, so I wrote one with 12 clauses. The numbers in it (revenue range, value limits, excluded states and work, claims thresholds) are invented and can be changed on the Admin page.
+2. The appetite guide was not supplied, so I wrote one with 12 clauses, and a fuller one with 143 for the full version. The numbers in it (revenue range, value limits, excluded states and work, claims thresholds) are invented and can be changed on the Admin page. An underwriter at Tarnfield should replace all of it.
 3. A complete submission is an application, a schedule of values and five years of loss runs valued within 90 days.
 4. "Higher authority" is a senior person who decides what is above an underwriter's limit. The limits ($10 million and $25 million of total insured value) are invented.
 5. Authority depends on total insured value only. A real scheme would also use the class of business, limits and catastrophe exposure.
@@ -150,6 +195,15 @@ Please challenge these. They are the decisions I would confirm with the client f
 30. Requests for cover starting within 90 days of each other count as the same request. Files whose cover starts within 14 days are marked in the work list. Both numbers are mine.
 31. The work list is ordered by the date the broker needs an answer, or by the cover start if they gave no date.
 
+**About the full version**
+
+32. A federal tax ID identifies one business. A group with several companies has several, and the app does not know they belong together.
+33. If the file gives no tax ID, histories are never merged on the name alone. A person can link them.
+34. What Tarnfield knew before this app (two businesses, with past policies, a decline and past claims) is sample data. Real use would import it from the policy and claims systems.
+35. Two reports of a claim within seven days of each other are the same claim.
+36. A type of business is recognised from words in the class code and the description. If nothing matches, an underwriter has to judge it.
+37. Both versions read the same inbox, so a real email appears in both. A reply goes only to the version that asked.
+
 ## What I would do next
 
 Single sign-on, antivirus scanning, a job queue, paid Gemini with a data agreement, a test set built from Tarnfield's own past submissions, monitoring for unfair patterns, and the real policy system.
@@ -184,8 +238,210 @@ The tests use the real sample files, a real database and the real policy API. On
 | `app/phishing.py`, `app/rules.py` | Coded checks |
 | `app/documents.py` | Reading files, checking quotes, finding hidden text |
 | `app/actions.py` | What people can do, with permission checks |
-| `app/schema.sql` | Tables, plus the rules the database itself enforces |
+| `app/schema.sql`, `app/schema_full.sql` | Tables, plus the rules the database itself enforces |
+| `app/edition.py` | Decides which version a request belongs to |
+| `app/history.py` | One history for each business (full version) |
+| `app/guide_full.py`, `app/rules_full.py` | The fuller guide and its coded checks (full version) |
 | `app/policy_system.py`, `app/policy.py` | The policy system stand-in, and the client that calls it |
-| `samples/` | Thirteen invented submissions and their expected results |
+| `samples/` | Fifteen invented submissions and their expected results |
+
+## Database model
+
+Postgres. The first version uses the schema `tarnfield`, the full version `tarnfield_full`. Both have the same tables, and the full version adds `businesses`, `past_records` and `past_claims`. Only the main columns are drawn. The exact definition is in `app/schema.sql` and `app/schema_full.sql`.
+
+```mermaid
+erDiagram
+  businesses ||--o{ submissions : "tax ID"
+  businesses ||--o{ past_records : has
+  businesses ||--o{ past_claims : has
+  emails ||--o| submissions : becomes
+  emails ||--o{ documents : carries
+  submissions ||--o{ documents : holds
+  documents ||--o{ document_pages : "split into"
+  submissions ||--o{ extracted_values : "read as"
+  submissions ||--o{ locations : lists
+  submissions ||--o{ claims : lists
+  submissions ||--o{ findings : raises
+  submissions ||--o{ recommendations : gets
+  submissions ||--o{ broker_requests : needs
+  submissions ||--o{ decisions : "ends in"
+  submissions ||--o{ agent_runs : "worked on by"
+  submissions ||--o{ audit_events : logs
+  recommendations ||--o{ decisions : "seen for"
+  guide_versions ||--o{ submissions : "judged by"
+  users ||--o{ submissions : owns
+  users ||--o{ decisions : makes
+  users ||--o{ sessions : "signs in"
+  users ||--o{ guide_versions : publishes
+  businesses {
+    int id PK
+    text tax_id UK "9 digits"
+    text name
+  }
+  past_records {
+    int id PK
+    int business_id FK
+    date on_date
+    text kind "submission, policy"
+    text outcome
+  }
+  past_claims {
+    int id PK
+    int business_id FK
+    date loss_date
+    numeric amount
+  }
+  emails {
+    int id PK
+    text from_addr
+    jsonb auth "SPF, DKIM, DMARC"
+    text verdict "clear, held..."
+    jsonb signals
+  }
+  submissions {
+    int id PK
+    text ref UK "TCF-1001"
+    int email_id FK
+    int business_id FK "full version"
+    int owner_id FK
+    int guide_version FK
+    text status
+    text stage
+    numeric tiv "insured value"
+  }
+  documents {
+    int id PK
+    int email_id FK
+    int submission_id FK
+    text sha256
+    bytea content
+  }
+  document_pages {
+    int document_id PK,FK
+    int page PK
+    text text
+  }
+  extracted_values {
+    int id PK
+    int submission_id FK
+    int document_id FK
+    text field
+    text value
+    text quote
+    text check_result
+  }
+  locations {
+    int id PK
+    int submission_id FK
+    text address
+    numeric building_value
+  }
+  claims {
+    int id PK
+    int submission_id FK
+    text loss_date
+    numeric paid
+    numeric reserved
+  }
+  findings {
+    int id PK
+    int submission_id FK
+    text source "rule or agent"
+    text severity "stop, check, note"
+    text clause
+    int resolved_by FK
+  }
+  recommendations {
+    int id PK
+    int submission_id FK
+    text outcome
+    jsonb reasons_for
+    jsonb reasons_against
+  }
+  broker_requests {
+    int id PK
+    int submission_id FK
+    text status
+    int approved_by FK
+  }
+  decisions {
+    int id PK
+    int submission_id FK
+    int user_id FK
+    int recommendation_id FK
+    text outcome
+    text reason
+    numeric limit_at_time
+    jsonb snapshot
+  }
+  agent_runs {
+    int id PK
+    int submission_id FK
+    text agent
+    text model
+    jsonb steps
+  }
+  audit_events {
+    bigint id PK
+    int submission_id FK
+    int user_id FK
+    text action
+  }
+  guide_versions {
+    int version PK
+    jsonb rules
+    jsonb clauses
+    int published_by FK
+  }
+  users {
+    int id PK
+    text email UK
+    text role
+    numeric tiv_limit
+  }
+  sessions {
+    text token_hash PK
+    int user_id FK
+  }
+```
+
+| Table | What it holds |
+|---|---|
+| **Who and what is allowed** | |
+| `users` | People, their role, their limit and a salted password hash |
+| `sessions` | Who is signed in. Only a hash of the token is kept |
+| `login_failures` | Wrong passwords, used for the pause after eight tries |
+| `brokers` | Known broker names and domains |
+| `guide_versions` | Every version of the appetite guide: numbers and clauses. Append-only |
+| `settings` | Small settings, such as the inbox address |
+| **What came in** | |
+| `emails` | Every message, its phishing signals and verdict, and who released it |
+| `submissions` | One row for each request for cover: status, stage, value, owner |
+| `documents` | The original files, with a fingerprint (SHA-256) |
+| `document_pages` | The text of each page or sheet, used to check quotes |
+| **What the agents did** | |
+| `agent_runs` | Every run: model, prompt, each step, output and tokens |
+| `extracted_values` | Each detail with its page, its quote and the result of the check |
+| `locations`, `claims` | The rows of the schedule and of the loss runs, each with its source |
+| `findings` | Points to settle, who raised them and how a person settled them |
+| `recommendations` | What the agents suggest, with both sides |
+| **What people did** | |
+| `broker_requests` | Drafts, and what a person approved and sent |
+| `decisions` | The outcome, the reason, the limit then and what the person saw. Append-only |
+| `audit_events` | Everything that happened, by whom and when. Append-only |
+| **One history for each business (full version only)** | |
+| `businesses` | One row for each federal tax ID |
+| `past_records` | Submissions and policies from before this app, and how they ended |
+| `past_claims` | Claims Tarnfield already knew about |
+| **Policy system stand-in (separate schema, reached only through its API)** | |
+| `policy_system.policies` | Past and current policies |
+| `policy_system.submissions` | The record created when a file is passed on, updated after each decision |
+| `policy_system.api_log` | Every call made to it |
+
+**Rules the database enforces itself**
+
+- `audit_events`, `decisions` and `guide_versions` can be added to, never changed or deleted. The one exception is the super user's "Clear the demo" button.
+- A decision is refused if the person is not an active underwriter or higher authority, if the value is above their limit, if the file is not with them, or if the same person referred it.
+- The person's role, their limit and the insured value are copied into the decision by the database, not by the app.
 
 Built with FastAPI, Pydantic AI, Google Gemini, Postgres and Resend. The font is Public Sans (SIL Open Font License).
