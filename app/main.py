@@ -30,9 +30,6 @@ from .rules import loc_value
 HERE = Path(__file__).parent
 app = FastAPI(title="Tarnfield submissions", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(policy_system.router)
-from .cleanup import router as cleanup_router  # noqa: E402  TEMPORARY
-
-app.include_router(cleanup_router)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 Text = Annotated[str, Form()]
