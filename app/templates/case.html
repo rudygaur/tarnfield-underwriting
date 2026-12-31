@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ s.ref }} {{ s.insured }}{% endblock %}
+{% block width %}case{% endblock %}
+{% macro src(x, label='') -%}
+{% if x.document_id and x.document_id in doc %}<button type="button" class="src" data-doc="{{ x.document_id }}" data-page="{{ x.page or 1 }}" data-quote="{{ x.quote or '' }}">{{ label or (doc[x.document_id].filename ~ ', p. ' ~ (x.page or 1)) }}</button>{% elif x.quote %}<button type="button" class="src" data-mail="{{ s.ref }}" data-quote="{{ x.quote }}">{{ label or 'Email' }}</button>{% endif %}
+{%- endmacro %}
+{% macro side(title, points, cls) %}
+<div class="side {{ cls }}"><h3>{{ title }}</h3>{% if points %}<ul>{% for p in points %}<li>{{ p.text }} <span class="cite">{% if p.clause and p.clause in clauses %}<span class="clause" title="{{ clauses[p.clause].title }}: {{ clauses[p.clause].text }}">{{ p.clause }}</span>{% endif %}{{ src(p) }}{% if p.check == 'unverified' %}<span class="warn">Quote not matched</span>{% elif p.check == 'image' %}<span class="soft">From a scan</span>{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="empty">Nothing found.</p>{% endif %}</div>
+{% endmacro %}
+{% block main %}
+<div class="left">
+<header class="casehead">
+  <p class="crumb"><a href="/work">Work</a> / {{ s.ref }}</p>
+  <h1>{{ 'New submission' if s.insured == 'Reading…' else s.insured }}</h1>
+  <dl class="facts">
+    <div><dt>Insured value</dt><dd>{{ s.tiv|money if s.tiv is not none else 'Unknown' }}</dd></div>
+    <div><dt>Status</dt><dd>{{ STATUS[s.status] }}{% if s.owner and s.status == 'underwriter' %}, {{ s.owner }}{% endif %}</dd></div>
+    <div><dt>Broker</dt><dd>{{ s.broker_name or s.broker_email }}</dd></div>
+    <div><dt>Received</dt><dd>{{ s.received_at|ago }}{% if s.round > 1 %}, round {{ s.round }}{% endif %}</dd></div>
+    {% if s.need_by %}<div><dt>Needed by</dt><dd>{{ s.need_by }}</dd></div>{% endif %}
+    {% if s.policy_sync %}<div><dt>Policy system</dt><dd>{% if s.policy_sync.ok %}Record {{ s.policy_sync.record_no }}: {{ s.policy_sync.status }}{% else %}<span class="warn">Not updated</span> <form method="post" action="/s/{{ s.ref }}/policy" class="inline"><button class="quiet">Send again</button></form>{% endif %}</dd></div>{% endif %}
+  </dl>
+</header>
+
+{% if s.status == 'preparing' %}
+<section class="progress" data-live>
+  <h2>{{ STAGE[s.stage] }}</h2>
+  <ol>{% for k, t in [('read', 'Read every document'), ('analyse', 'Check it against the guide'), ('review', 'Test the analysis')] %}{% set at = ['read', 'analyse', 'review'].index(s.stage) %}<li class="{{ 'done' if loop.index0 < at else 'now' if loop.index0 == at else '' }}">{{ t }}</li>{% endfor %}</ol>
+  <p class="hint">This page updates by itself. It usually takes a few minutes on the free Gemini plan.</p>
+</section>
+{% endif %}
+{% if s.stage == 'failed' %}<p class="notice bad"><b>The agents could not finish.</b> What they found is below. Read the documents yourself, or run the agents again. {% if can.assistant %}<form method="post" action="/s/{{ s.ref }}/rerun" class="inline"><button class="quiet">Run the agents again</button></form>{% endif %}<small>{{ s.last_error }}</small></p>{% endif %}
+
+{% for d in decisions|reverse %}{% if loop.first %}
+<section class="decided {{ d.outcome }}"><h2>{{ {'quote':'Approved to quote','decline':'Declined','refer':'Referred to higher authority','return':'Returned to the assistant'}[d.outcome] }}</h2><p>{{ d.reason }}</p><small>{{ d.name }}, {{ d.created_at|when }}{% if d.agreed is not none %}. {{ 'Same as' if d.agreed else 'Different from' }} the agents' recommendation{% endif %}.</small></section>
+{% endif %}{% endfor %}
+
+{% if rec and s.status != 'preparing' %}
+<section class="brief">
+  <h2>What the agents think <span class="tag {{ rec.outcome }}">{{ OUTCOME[rec.outcome] }}</span></h2>
+  {% if changed_since %}<p class="notice">Details were corrected after this was written. {% if can.assistant %}<form method="post" action="/s/{{ s.ref }}/rerun" class="inline"><button class="quiet">Run the analysis again</button></form>{% endif %}</p>{% endif %}
+  <p>{{ rec.summary }}</p>
+  <div class="sides">{{ side('For', rec.reasons_for, 'for') }}{{ side('Against', rec.reasons_against, 'against') }}</div>
+  <div class="review"><b>Reviewer agent:</b> {{ rec.review_note or 'No note.' }}{% if rec.revised %} <span class="soft">The Analyst changed its analysis after this challenge{% if first_rec and first_rec.outcome != rec.outcome %}. It first said “{{ OUTCOME[first_rec.outcome]|lower }}”{% endif %}.</span>{% endif %}{% if rec.analysis.overruled_by_code %} <span class="warn">The coded rules overruled the agents' first choice.</span>{% endif %}</div>
+  {% if rec.analysis.judged_clauses %}<details><summary>Guide clauses the agents judged</summary><ul class="plain">{% for j in rec.analysis.judged_clauses %}<li><b>{{ j.clause }}{% if j.clause in clauses %} {{ clauses[j.clause].title }}{% endif %}:</b> {{ j.result|replace('_', ' ') }}. {{ j.why }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% endif %}
+
+{% if s.status != 'preparing' %}
+<section id="findings">
+  <h2>Points to settle <span class="n">{{ findings|rejectattr('resolved_at')|list|length }}</span></h2>
+  {% if not findings %}<p class="empty">None raised.</p>{% endif %}
+  <ul class="findings">{% for f in findings %}
+  <li class="{{ f.severity }}{{ ' settled' if f.resolved_at }}">
+    <div><b>{{ f.title }}</b> <span class="cite">{% if f.clause and f.clause in clauses %}<span class="clause" title="{{ clauses[f.clause].title }}: {{ clauses[f.clause].text }}">{{ f.clause }}</span>{% endif %}<span class="soft">{{ {'rule':'Coded rule','analyst':'Analyst agent','reviewer':'Reviewer agent','security':'Security check'}[f.source] }}</span></span>
+    <p>{{ f.detail }}</p>{% for e in f.evidence %}{{ src(e) }}{% endfor %}
+    {% if f.resolved_at %}<p class="soft">Settled by {{ who[f.resolved_by] }}: {{ f.resolution }}</p>{% endif %}</div>
+    {% if not f.resolved_at and (can.assistant or can.decide) %}<details class="act"><summary>Settle</summary><form method="post" action="/s/{{ s.ref }}/settle"><input type="hidden" name="finding_id" value="{{ f.id }}"><label>How was it settled?<textarea name="note" rows="2" required minlength="5"></textarea></label><button>Save</button></form></details>{% endif %}
+  </li>{% endfor %}</ul>
+</section>
+
+{% if can.decide %}
+<section class="decide">
+  <h2>Your decision</h2>
+  {% if over %}<p class="notice">Insured value is {{ s.tiv|money if s.tiv is not none else 'unknown' }}. Your limit is {{ user.tiv_limit|money }}. You can refer this or return it.</p>{% endif %}
+  <form method="post" action="/s/{{ s.ref }}/decide">
+    <fieldset class="choices"><legend class="sr">Decision</legend>
+    {% for k, t, h in [('quote', 'Approve to quote', 'Pricing happens in your own tools'), ('decline', 'Decline', 'Outside what we write'), ('refer', 'Refer', 'To higher authority'), ('return', 'Return', 'To the assistant, with a question')] %}
+    {% if not (k == 'refer' and user.role == 'authority') %}<label><input type="radio" name="outcome" value="{{ k }}" required{% if over and k in ('quote', 'decline') %} disabled{% endif %}><span><b>{{ t }}</b><small>{{ h }}</small></span></label>{% endif %}
+    {% endfor %}</fieldset>
+    <label>Why? This becomes part of the permanent record.<textarea name="reason" rows="3" required minlength="15"></textarea></label>
+    {% if stops %}<p class="hint">To approve a quote, first settle: {{ stops|map(attribute='title')|join('; ') }}.</p>{% endif %}
+    <button class="primary">Record decision</button>
+  </form>
+</section>
+{% endif %}
+
+{% if can.assistant %}
+<section class="decide" id="next">
+  <h2>What happens next</h2>
+  {% set draft = requests|selectattr('status', 'equalto', 'draft')|list|last %}
+  {% if s.status == 'assistant' %}
+  <details class="big"{% if rec and rec.outcome == 'ask_broker' %} open{% endif %}><summary>Ask the broker{% if draft %} <span class="soft">Draft ready</span>{% endif %}</summary>
+    <form method="post" action="/s/{{ s.ref }}/ask"><p class="hint">Goes only to {{ s.broker_email }}. Nothing is sent until you press the button.</p>
+    <label>Subject<input name="subject" required value="{{ draft.draft_subject if draft else '[' ~ s.ref ~ '] ' ~ s.insured ~ ': more information needed' }}"></label>
+    <label>Message<textarea name="body" rows="10" required minlength="20">{{ draft.draft_body if draft else '' }}</textarea></label>
+    <button class="primary">Approve and send</button></form></details>
+  {% endif %}
+  <details class="big"{% if not (rec and rec.outcome == 'ask_broker' and s.status == 'assistant') %} open{% endif %}><summary>Pass to an underwriter</summary>
+    <form method="post" action="/s/{{ s.ref }}/hand-over">
+    <label>Underwriter<select name="underwriter_id">{% for u in underwriters %}<option value="{{ u.id }}"{% if u.id == fit %} selected{% endif %}>{{ u.name }}, up to {{ u.tiv_limit|money }}</option>{% endfor %}</select></label>
+    <label>Note{% if stops %} (needed: {{ stops|length }} point{{ '' if stops|length == 1 else 's' }} still open){% else %} (optional){% endif %}<textarea name="note" rows="2"{% if stops %} required minlength="10"{% endif %}></textarea></label>
+    <button class="primary">Pass on</button> <span class="hint">Also creates the record in the policy system.</span></form></details>
+</section>
+{% endif %}
+
+<section id="details">
+  <h2>Details from the documents</h2>
+  <p class="hint">Select a source to see it in the document.</p>
+  <table class="values"><tbody>
+  {% for k, label in FIELDS.items() %}{% set v = values.get(k) %}{% if v or can.assistant and k == 'total_insured_value' %}
+  <tr class="{{ v.check_result if v else 'none' }}{% if k == 'need_by' %} optional{% endif %}"><th scope="row">{{ label.split(' (')[0].split(', as ')[0].split(', in ')[0].split(', only')[0] }}</th>
+  <td>{% if v and v.value %}{{ k|show(v.value) }}{% elif v and k == 'need_by' %}<span class="soft">Not given</span>{% elif v %}<span class="warn">Not found</span>{% if v.note %} <small>{{ v.note }}</small>{% endif %}{% else %}<span class="soft">{{ s.tiv|money if s.tiv is not none else 'Unknown' }}, from the schedule or application</span>{% endif %}
+  {% if v and v.check_result == 'person' %}<small>Corrected by {{ who[v.set_by] }}: {{ v.note }}</small>{% endif %}</td>
+  <td class="check">{% if v and v.value %}{{ src(v) }}{% if v.check_result != 'verified' %}<small class="{{ 'warn' if v.check_result == 'unverified' else 'soft' }}">{{ CHECK[v.check_result] }}</small>{% endif %}{% endif %}</td>
+  <td>{% if can.assistant %}<details class="act"><summary>Correct</summary><form method="post" action="/s/{{ s.ref }}/correct"><input type="hidden" name="field" value="{{ k }}"><label>Right value<input name="value" required value="{{ v.value if v and v.value else '' }}"></label><label>Where did you find it?<input name="note" required minlength="5"></label><button>Save</button></form></details>{% endif %}</td></tr>
+  {% endif %}{% endfor %}
+  </tbody></table>
+</section>
+
+<section><h2>Locations <span class="n">{{ locations|length }}</span></h2>
+{% if locations %}<div class="scroll"><table class="list small"><thead><tr><th>Address</th><th>Building</th><th>Sprinklers</th><th class="num">Building</th><th class="num">Contents</th><th class="num">Other</th><th class="num">Total</th><th></th></tr></thead><tbody>
+{% for l in locations %}<tr><td>{{ l.address or '–' }}<small>{{ l.occupancy or '' }}</small></td><td>{{ l.construction or '–' }}<small>{{ l.year_built or '' }}</small></td><td>{{ 'Yes' if l.sprinklered else 'No' if l.sprinklered is sameas false else '–' }}</td><td class="num">{{ l.building_value|money if l.building_value is not none else '–' }}</td><td class="num">{{ l.contents_value|money if l.contents_value is not none else '–' }}</td><td class="num">{{ l.other_value|money if l.other_value is not none else '–' }}</td><td class="num"><b>{{ loc_value(l)|money }}</b></td><td>{{ src(l, 'Source') }}{% if l.check_result == 'unverified' %}<small class="warn">Not matched</small>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">No schedule was read.</p>{% endif %}</section>
+
+<section><h2>Claims <span class="n">{{ claims|length }}</span></h2>
+{% if claims %}<div class="scroll"><table class="list small"><thead><tr><th>Date</th><th>What happened</th><th class="num">Paid</th><th class="num">Reserved</th><th>Status</th><th></th></tr></thead><tbody>
+{% for c in claims %}<tr><td>{{ c.loss_date or '–' }}</td><td>{{ c.description or '–' }}<small>{{ c.line or '' }}</small></td><td class="num">{{ c.paid|money if c.paid is not none else '–' }}</td><td class="num">{{ c.reserved|money if c.reserved is not none else '–' }}</td><td>{{ c.status or '–' }}</td><td>{{ src(c, 'Source') }}{% if c.check_result == 'unverified' %}<small class="warn">Not matched</small>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">{{ 'The loss runs show no claims.' if docs|selectattr('kind', 'equalto', 'loss_runs')|list else 'No loss runs in the file.' }}</p>{% endif %}</section>
+
+{% if requests|rejectattr('status', 'equalto', 'draft')|rejectattr('status', 'equalto', 'dropped')|list %}<section><h2>Requests to the broker</h2>{% for r in requests if r.status in ('sent', 'replied') %}<details class="big"><summary>{{ r.final_subject }} <span class="soft">{{ r.sent_at|when }}{% if r.status == 'replied' %}, answered{% endif %}</span></summary><p class="pre">{{ r.final_body }}</p><p class="soft">Approved by {{ who[r.approved_by] }}. {{ r.delivery.note if r.delivery }}</p></details>{% endfor %}</section>{% endif %}
+{% endif %}
+
+<section><h2>History</h2>
+<ol class="history">{% for e in events %}<li><time>{{ e.at|when }}</time><span><b>{{ e.actor }}</b> {{ e.action[0]|lower ~ e.action[1:] }}{% if e.detail.reason %}: {{ e.detail.reason }}{% elif e.detail.why %}: {{ e.detail.why }}{% elif e.detail.field %}: {{ e.detail.field|replace('_', ' ') }} from “{{ e.detail['from'] or 'nothing' }}” to “{{ e.detail.to }}”{% endif %}</span></li>{% endfor %}</ol>
+<p><a href="/s/{{ s.ref }}/record">Full record, with every agent step</a></p></section>
+</div>
+
+<aside class="right" aria-label="Documents">
+  <div class="tabs" role="group" aria-label="Choose a document"><button type="button" data-mail="{{ s.ref }}">Email</button>{% for d in docs %}<button type="button" data-doc="{{ d.id }}" data-page="1">{{ d.filename }}</button>{% endfor %}</div>
+  <div id="viewer" tabindex="0" aria-live="polite"><p class="empty">Loading…</p></div>
+</aside>
+{% endblock %}

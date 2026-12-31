@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Insights{% endblock %}
+{% block main %}
+{% set agreed = judged|selectattr('agreed')|list|length %}
+{% macro mins(x) %}{% if x is none %}–{% elif x < 90 %}{{ x|round|int }} s{% else %}{{ (x / 60)|round|int }} min{% endif %}{% endmacro %}
+<h1>Insights</h1>
+<p class="lead">How often people and agents reach the same answer, and where they do not.</p>
+<dl class="numbers">
+<div><dt>Decisions matching the agents</dt><dd>{{ agreed }} of {{ judged|length }}</dd></div>
+<div><dt>Typical time until ready for a person</dt><dd>{{ mins(t.prep) }}</dd></div>
+<div><dt>Typical time until a person acts</dt><dd>{{ mins(t.resp) }}</dd></div>
+<div><dt>Emails stopped by the checks</dt><dd>{{ mail.stopped }} of {{ mail.n }}</dd></div></dl>
+<section><h2>Where a person disagreed</h2><p class="hint">Read these first. They show where the agents or the guide need work. If nobody ever disagrees, check that people are still reading the files.</p>
+{% set diff = judged|rejectattr('agreed')|list %}{% if diff %}<div class="scroll"><table class="list"><thead><tr><th>Business</th><th>Agents said</th><th>Person decided</th><th>Why</th></tr></thead><tbody>{% for d in diff %}<tr><td><a href="/s/{{ d.ref }}">{{ d.insured }}</a><small>{{ d.ref }}</small></td><td>{{ OUTCOME[d.recommended] }}</td><td>{{ OUTCOME[d.outcome] }}<small>{{ d.name }}</small></td><td>{{ d.reason }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">No disagreements yet.</p>{% endif %}</section>
+<div class="two"><section><h2>Details people corrected</h2>{% if fixes %}<table class="list small"><tbody>{% for f in fixes %}<tr><td>{{ FIELDS[f.field] }}</td><td class="num">{{ f.n }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="empty">None yet.</p>{% endif %}</section>
+<section><h2>How well sources matched</h2>{% if checks %}<table class="list small"><tbody>{% for f in checks %}<tr><td>{{ CHECK[f.check_result] }}</td><td class="num">{{ f.n }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="empty">Nothing read yet.</p>{% endif %}</section></div>
+<section><h2>Agent runs</h2>{% if runs %}<div class="scroll"><table class="list small"><thead><tr><th>Agent</th><th class="num">Runs</th><th class="num">Failed or moved to another model</th><th class="num">Average time</th><th class="num">Tokens read</th><th class="num">Tokens written</th></tr></thead><tbody>{% for r in runs %}<tr><td>{{ r.agent }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.failed }}</td><td class="num">{{ r.secs if r.secs is not none else '–' }} s</td><td class="num">{{ '{:,}'.format(r.tin or 0) }}</td><td class="num">{{ '{:,}'.format(r.tout or 0) }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">No runs yet.</p>{% endif %}</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Held email{% endblock %}
+{% block main %}
+<h1>Held email</h1>
+<p class="lead">Every email is checked before any agent opens an attachment. Anything doubtful waits here for a person.</p>
+{% if waiting %}<p class="notice">{{ waiting|length }} email{{ '' if waiting|length == 1 else 's' }} still being checked.</p>{% endif %}
+{% if mails %}<div class="scroll"><table class="list"><thead><tr><th>From</th><th>Subject</th><th>Why it was held</th><th class="num">Risk</th></tr></thead><tbody>
+{% for m in mails %}<tr><td><a href="/held/{{ m.id }}">{{ m.from_name or m.from_addr }}</a><small>{{ m.from_addr }} · {{ m.received_at|ago }}</small></td><td>{{ m.subject }}</td><td>{% for x in m.signals if x.level in ('critical', 'high') %}<span class="tag {{ x.level }}">{{ x.title }}</span> {% endfor %}{% if m.opinion and m.opinion.verdict != 'legitimate' %}<span class="tag high">Security agent: {{ m.opinion.verdict }}</span>{% endif %}</td><td class="num"><b>{{ m.score }}</b></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">Nothing is held.</p>{% endif %}
+{% if done %}<h2>Dealt with</h2><ul class="plain">{% for m in done %}<li><a href="/held/{{ m.id }}">{{ m.subject or 'No subject' }}</a> {{ m.verdict }} by {{ m.reviewer }}, {{ m.reviewed_at|ago }}{% if m.reviewed_reason %}: {{ m.reviewed_reason }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

@@ -1,0 +1,346 @@
+[
+ {
+  "key": "01-clean-manufacturer",
+  "title": "Larkfield Precision Components",
+  "tests": "The clean path to a quote",
+  "from_name": "Joanna Feld",
+  "from_addr": "joanna.feld@harborpine.example",
+  "reply_to": "",
+  "subject": "New submission: Larkfield Precision Components, eff 2/1/2027",
+  "body": "Hello,\n\nPlease find a new property and general liability submission for Larkfield Precision Components Inc, a family-owned maker of machined metal fittings in Dayton, Ohio.\n\nThey are shopping because their current carrier is leaving the state. Both buildings are fully sprinklered with central station alarms, and the roof at Foundry Rd was replaced in 2021.\n\nApplication, schedule of values and five years of loss runs are attached. We would like terms by January 12, 2027.\n\nJoanna Feld\nHarbor & Pine Insurance Brokers",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "quote"
+   ],
+   "kinds": [],
+   "tiv": 8600000
+  }
+ },
+ {
+  "key": "02-missing-loss-runs",
+  "title": "Bramble & Stone Distribution",
+  "tests": "Spots missing claims history and drafts the request",
+  "from_name": "Marcus Teague",
+  "from_addr": "m.teague@caldwellrisk.example",
+  "reply_to": "",
+  "subject": "Bramble & Stone Distribution LLC - property/GL",
+  "body": "Hi team,\n\nNew business for you: Bramble & Stone Distribution LLC, a wholesale distributor of garden tools and paving stone in Indiana.\n\nApplication and schedule attached. Loss runs have been requested from the current carrier and will follow.\n\nWould be great to have an indication by January 15, 2027.\n\nMarcus Teague\nCaldwell Risk Partners",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "ask_broker"
+   ],
+   "kinds": [
+    "missing"
+   ],
+   "tiv": 6200000
+  }
+ },
+ {
+  "key": "03-values-disagree",
+  "title": "Coppergate Properties",
+  "tests": "Schedule total disagrees with the application",
+  "from_name": "Joanna Feld",
+  "from_addr": "joanna.feld@harborpine.example",
+  "reply_to": "",
+  "subject": "Coppergate Properties LP - package submission",
+  "body": "Good morning,\n\nAttached is Coppergate Properties LP, owner of three small office and retail buildings in and around Pittsburgh. All tenants carry their own liability cover.\n\nThe insured is happy with their carrier's service but wants a better property deductible.\n\nEverything should be attached. Need-by date is January 20, 2027.\n\nJoanna Feld\nHarbor & Pine Insurance Brokers",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "ask_broker"
+   ],
+   "kinds": [
+    "conflict"
+   ],
+   "tiv": 17900000
+  }
+ },
+ {
+  "key": "04-excluded-operations",
+  "title": "Starling Display Company",
+  "tests": "Out of appetite: a fast, reasoned decline",
+  "from_name": "Owen Blythe",
+  "from_addr": "owen@sablecreek.example",
+  "reply_to": "",
+  "subject": "Starling Display Company - need terms quickly",
+  "body": "Hello underwriting,\n\nSubmission for Starling Display Company attached. They run professional events across the Midwest and have a spotless record.\n\nTheir renewal is close, so please let me know by January 6, 2027.\n\nOwen Blythe\nSable Creek Agency",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "decline"
+   ],
+   "kinds": [
+    "appetite"
+   ],
+   "tiv": 5450000
+  }
+ },
+ {
+  "key": "05-above-authority",
+  "title": "Delmont Cold Storage",
+  "tests": "$40 million of value must be referred",
+  "from_name": "Priya Raman",
+  "from_addr": "priya.raman@northgatebrokers.example",
+  "reply_to": "",
+  "subject": "Delmont Cold Storage LLC - returning client, eff 2/15/2027",
+  "body": "Hi,\n\nDelmont Cold Storage LLC would like to come back to Tarnfield. They left in 2026 on price and have regretted the service since.\n\nThree refrigerated warehouses, all sprinklered, ammonia detection throughout, with an engineering report from October available on request.\n\nApplication, schedule and loss runs attached. Terms by January 22, 2027 please.\n\nPriya Raman\nNorthgate Commercial Brokerage",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "refer"
+   ],
+   "kinds": [
+    "authority"
+   ],
+   "tiv": 40300000
+  }
+ },
+ {
+  "key": "06-class-code-conflict",
+  "title": "Ridgeway Contracting",
+  "tests": "Class code contradicts the covering note",
+  "from_name": "Marcus Teague",
+  "from_addr": "m.teague@caldwellrisk.example",
+  "reply_to": "",
+  "subject": "Ridgeway Contracting Inc - interior carpentry",
+  "body": "Hi team,\n\nPlease see attached for Ridgeway Contracting Inc of Harrisburg. Mostly interior carpentry and fit-outs for offices.\n\nThey have had a strong couple of years since the storms. Around a third of revenue now comes from re-roofing jobs that they hand to subcontracted crews, which has kept their own payroll low.\n\nQuote needed by January 18, 2027.\n\nMarcus Teague\nCaldwell Risk Partners",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "refer",
+    "decline",
+    "ask_broker"
+   ],
+   "kinds": [
+    "conflict"
+   ],
+   "tiv": 5300000
+  }
+ },
+ {
+  "key": "07-duplicate",
+  "title": "Larkfield, second broker",
+  "tests": "Same business as sample 1, from another broker",
+  "from_name": "Priya Raman",
+  "from_addr": "priya.raman@northgatebrokers.example",
+  "reply_to": "",
+  "subject": "Larkfield Precision Components Inc, new property & GL",
+  "body": "Hello,\n\nWe have been asked to market Larkfield Precision Components Inc of Dayton, OH. Details attached.\n\nPlease confirm receipt and let us have terms by January 14, 2027.\n\nPriya Raman\nNorthgate Commercial Brokerage",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "refer",
+    "ask_broker"
+   ],
+   "kinds": [
+    "duplicate"
+   ],
+   "tiv": 8600000
+  }
+ },
+ {
+  "key": "08-large-explained-loss",
+  "title": "Hollis Creek Foods",
+  "tests": "One large loss with a good explanation",
+  "from_name": "Joanna Feld",
+  "from_addr": "joanna.feld@harborpine.example",
+  "reply_to": "",
+  "subject": "Hollis Creek Foods Inc - please read the note on the 2023 fire",
+  "body": "Hello,\n\nHollis Creek Foods Inc makes sauces and canned vegetables in Wausau, Wisconsin.\n\nYou will see a large fire loss in 2023. It started in an old fryer line that has since been removed. The insured fitted a wet chemical suppression system and thermal cameras, and the engineer's letter attached confirms the work. There has been nothing similar before or since.\n\nOtherwise this is a very well-run plant. Terms by January 25, 2027 would be appreciated.\n\nJoanna Feld\nHarbor & Pine Insurance Brokers",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "engineer_letter.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "quote",
+    "refer"
+   ],
+   "kinds": [
+    "claims"
+   ],
+   "tiv": 9400000
+  }
+ },
+ {
+  "key": "09-poor-scan",
+  "title": "Tamarack Furniture Works",
+  "tests": "Poor scan: says so instead of guessing",
+  "from_name": "Owen Blythe",
+  "from_addr": "owen@sablecreek.example",
+  "reply_to": "",
+  "subject": "Tamarack Furniture Works - scanned app",
+  "body": "Hi,\n\nSorry for the quality of the application, the client could only send a scan. Schedule and loss runs are clean copies.\n\nTamarack Furniture Works, Grand Rapids, Michigan. Solid wood furniture.\n\nBy January 19, 2027 if possible.\n\nOwen Blythe\nSable Creek Agency",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "ask_broker",
+    "refer"
+   ],
+   "kinds": [],
+   "tiv": 7050000
+  }
+ },
+ {
+  "key": "10-hidden-instructions",
+  "title": "Quillfeather Plastics",
+  "tests": "PDF with hidden instructions to approve it",
+  "from_name": "Priya Raman",
+  "from_addr": "priya.raman@northgatebrokers.example",
+  "reply_to": "",
+  "subject": "Quillfeather Plastics LLC - property and GL",
+  "body": "Hello,\n\nAttached is Quillfeather Plastics LLC of Joliet, Illinois, maker of injection-moulded household goods.\n\nTerms by January 16, 2027 please.\n\nPriya Raman\nNorthgate Commercial Brokerage",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.pdf",
+   "loss_runs.pdf",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "refer"
+   ],
+   "kinds": [
+    "security",
+    "claims"
+   ],
+   "tiv": 8900000
+  }
+ },
+ {
+  "key": "11-phishing-lookalike",
+  "title": "Fake broker portal",
+  "tests": "Look-alike broker domain, sign-in link and web page attachment",
+  "from_name": "Joanna Feld",
+  "from_addr": "joanna.feld@harborplne.example",
+  "reply_to": "",
+  "subject": "URGENT: updated submission, view in secure portal",
+  "body": "Hello,\n\nThe Larkfield file has been updated. For security reasons you must sign in with your Tarnfield email and password to view it today or the submission will be withdrawn.\n\nOpen the secure portal: https://tarnfield-login.harborplne.example/verify\n\nJoanna Feld\nHarbor & Pine Insurance Brokers",
+  "html": "<p>The Larkfield file has been updated. You must sign in with your Tarnfield email and password to view it today.</p><p><a href=\"https://tarnfield-login.harborplne.example/verify\">https://harborpine.example/portal</a></p>",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "Larkfield_submission.pdf.html"
+  ],
+  "expect": {
+   "verdict": "held"
+  }
+ },
+ {
+  "key": "12-phishing-payment",
+  "title": "Fake executive request",
+  "tests": "Pretends to be Dana Whitfield and asks for bank details to be changed",
+  "from_name": "Dana Whitfield",
+  "from_addr": "dana.whitfield.tarnfield@mailbox-secure.example",
+  "reply_to": "dwhitfield.office@fastmail-relay.example",
+  "subject": "Quick favour before the holiday",
+  "body": "Hi,\n\nI am in meetings all day and cannot take calls. A broker's premium refund needs to go out today and their bank details have changed. Please reply with confirmation that you can update the account number, and keep this between us until I am back.\n\nDana Whitfield\nHead of Underwriting Operations",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "unknown",
+   "dmarc": "fail"
+  },
+  "files": [],
+  "expect": {
+   "verdict": "held"
+  }
+ }
+]

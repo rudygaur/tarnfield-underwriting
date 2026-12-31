@@ -1,0 +1,3 @@
+{% if quote and not found %}<p class="notice">These words were not found in the email: “{{ quote }}”</p>{% endif %}
+{% for m in mails %}<article class="mail"><dl><dt>From</dt><dd>{{ m.from_name }} &lt;{{ m.from_addr }}&gt;</dd><dt>Subject</dt><dd>{{ m.subject }}</dd><dt>Received</dt><dd>{{ m.received_at|when }}</dd><dt>Security</dt><dd>{% if m.verdict == 'clear' %}Checked and cleared. {{ m.opinion.why if m.opinion }}{% else %}Released by a person: {{ m.reviewed_reason }}{% endif %}</dd></dl>
+<div class="pre">{% if m.marks %}{{ m.marks[0] }}<mark>{{ m.marks[1] }}</mark>{{ m.marks[2] }}{% else %}{{ m.text }}{% endif %}</div></article>{% endfor %}

@@ -1,0 +1,6 @@
+body{margin:0;font:13px/1.4 Verdana,Geneva,sans-serif;background:#dcdcd2;color:#111}
+header{background:#3b3f73;color:#fff;padding:7px 12px}header em{float:right;font-style:normal}
+.note{margin:12px;padding:8px 10px;background:#fffbd6;border:1px solid #b9b27a}
+main{padding:0 12px 24px}section{background:#fff;border:1px solid #8d8d82;margin-bottom:14px;overflow-x:auto}
+h1{font-size:13px;margin:0;padding:6px 8px;background:#c9cbe0;border-bottom:1px solid #8d8d82}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #cfcfc4;padding:4px 7px;text-align:left;vertical-align:top}th{background:#efefe8}

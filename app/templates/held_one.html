@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Held email{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block main %}
+<p class="crumb"><a href="/held">Held email</a></p>
+<h1>{{ m.subject or 'No subject' }}</h1>
+<dl class="facts"><div><dt>Name shown</dt><dd>{{ m.from_name or '–' }}</dd></div><div><dt>Real address</dt><dd>{{ m.from_addr }}</dd></div>{% if m.reply_to %}<div><dt>Replies go to</dt><dd>{{ m.reply_to }}</dd></div>{% endif %}<div><dt>Risk</dt><dd>{{ m.score }} of 100</dd></div></dl>
+<section><h2>What the checks found</h2><ul class="signals">{% for x in m.signals|sort(attribute='level') %}<li class="{{ x.level }}"><b>{{ x.title }}</b><span>{{ x.detail }}</span></li>{% endfor %}</ul></section>
+{% if m.opinion %}<section><h2>Security agent: {{ m.opinion.verdict }}</h2><p>{{ m.opinion.why }}</p>{% if m.opinion.warning_signs %}<ul class="plain">{% for w in m.opinion.warning_signs %}<li>{{ w.sign }}{% if w.quote %}: <q>{{ w.quote }}</q>{% endif %}</li>{% endfor %}</ul>{% endif %}</section>{% endif %}
+<section><h2>The message</h2><p class="hint">Shown as plain text. Links and files are switched off.</p><div class="pre boxed">{{ text }}</div>
+{% if links %}<ul class="plain">{% for l in links %}<li>Shows “{{ l.shown }}”, opens <code>{{ l.href }}</code></li>{% endfor %}</ul>{% endif %}
+{% if files %}<p>Attachments, not opened: {% for f in files %}<code>{{ f.filename }}</code> ({{ f.mime }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</section>
+{% if m.verdict == 'held' %}<section class="decide"><h2>What should happen?</h2>
+{% if m.critical and user.role != 'super' %}<p class="notice">This has a critical warning, so only the platform administrator can release it. You can reject it.</p>{% endif %}
+<form method="post" action="/held/{{ m.id }}"><label>Reason<textarea name="reason" rows="2" required minlength="10" placeholder="For example: I phoned the broker on their usual number and they confirmed it."></textarea></label>
+<button class="primary" name="do" value="reject">Reject</button>{% if not m.critical or user.role == 'super' %} <button name="do" value="release">Release to the agents</button>{% endif %}</form></section>
+{% else %}<p class="notice">{{ m.verdict|capitalize }}{% if m.reviewer %} by {{ m.reviewer }}{% endif %}. {{ m.reviewed_reason or '' }}</p>{% endif %}
+{% endblock %}

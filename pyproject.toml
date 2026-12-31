@@ -1,0 +1,35 @@
+[project]
+name = "tarnfield-underwriting"
+version = "1.0.0"
+description = "Agents do the first read of insurance submissions. A person makes every decision."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170,<1",
+    "jinja2>=3.1.6",
+    "psycopg[binary,pool]>=3.3",
+    "pydantic-ai-slim[google]>=2.85,<3",
+    "pypdfium2>=5.16",
+    "pillow>=12",
+    "openpyxl>=3.1.5",
+    "python-multipart>=0.0.37",
+    "httpx>=0.29",
+]
+
+[dependency-groups]
+dev = ["pytest>=9", "uvicorn>=0.58", "reportlab>=4", "pyright>=1.1"]
+
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.pyright]
+include = ["app"]
+typeCheckingMode = "basic"
+venvPath = "."
+venv = ".venv"
+
+[tool.vercel.fastapi.static]
+cdn = true

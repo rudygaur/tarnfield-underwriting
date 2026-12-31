@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Add a submission{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block main %}
+<h1>Add a submission</h1>
+<p class="lead">For files that did not come through the inbox. They are checked and read in the same way.</p>
+<form method="post" enctype="multipart/form-data" class="stack">
+<label>Broker's name<input name="broker_name" required></label>
+<label>Broker's email<input name="broker_email" type="email" required></label>
+<label>Subject<input name="subject"></label>
+<label>Covering note<textarea name="note" rows="5"></textarea></label>
+<label>Files<input type="file" name="files" multiple required accept=".pdf,.xlsx,.csv,.txt,.png,.jpg,.jpeg"><small>PDF, Excel, CSV, text or pictures. Up to 4 MB in total here. Larger files can be emailed.</small></label>
+<button class="primary">Add</button></form>
+{% endblock %}

@@ -1,2 +1,155 @@
-# tarnfield-underwriting
-Commercial insurance submission intake and underwriting triage
+# Tarnfield submissions
+
+Brokers email insurance submissions to a shared inbox. Four AI agents do the first read. A person makes every decision.
+
+**Live demo:** see the link in the repository's *About* box. No password: choose a person on the first page.
+
+Tarnfield Commercial Insurance, its people, its brokers and every submission here are invented.
+
+## Try it in five minutes
+
+1. Open the link and choose **Sam Whitlock** (super user). Under **Admin**, load the samples. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
+2. Switch to **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
+3. Open **Held email** to see two phishing emails that no agent was allowed to open.
+4. Pass **Larkfield Precision Components** to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Switch to each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
+5. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Email arrives] --> B{Phishing checks<br/>code, then Security agent}
+  B -- any doubt --> H[Held for a person]
+  B -- clear --> C[Reader agent]
+  C <--> V[Code checks every quote]
+  C --> D[Analyst agent]
+  D <--> T[Coded rules, policy system,<br/>earlier submissions]
+  D --> E[Reviewer agent]
+  E -- challenge --> D
+  E --> F[Assistant]
+  F -- asks --> K[Broker]
+  F --> G[Underwriter]
+  G -- above limit --> I[Higher authority]
+  G --> P[(Policy system)]
+  I --> P
+```
+
+| Agent | Job | What keeps it honest |
+|---|---|---|
+| **Security** | Decides if an email is safe to pass on. Sees the text, headers, links and attachment names, never the attachments. | It can only add a reason to hold. It cannot clear what the coded checks caught. |
+| **Reader** | Turns the documents, including scans, into one record. | Every value needs a page and an exact quote. Code looks for the quote on that page and the number inside the quote, and sends mistakes back. |
+| **Analyst** | Uses tools (coded rules, policy system, earlier submissions, re-reading pages), argues both sides and recommends quote, decline, refer or ask the broker. | It cannot finish without using the tools, and cannot recommend something the rules forbid. |
+| **Reviewer** | Reads the documents again, starting on a different model, and tries to prove the Analyst wrong. | A challenge sends the work back once. The person sees the challenge either way. |
+
+Adding up values, dates, limits, exclusions and authority is plain code (`app/rules.py`), because those must give the same answer every time. The agents do the reading and the judgement.
+
+### Who can do what
+
+| | Assistant | Underwriter | Higher authority | Super user |
+|---|---|---|---|---|
+| Correct details, ask the broker, pass on | yes | | | |
+| Decide | | up to a personal limit | referred files only | **never** |
+| Release a held email | if not critical | | | yes, including critical |
+| See insights and records | | | yes | yes |
+| Change people, limits and the guide | | | | yes |
+
+The rules about who may decide, and up to what value, are checked three times: on the screen, in the server and in the database itself. The audit trail, decisions and guide versions can be added to but not edited: the database refuses it.
+
+### Phishing
+
+Checks run in this order, and **anything uncertain is held**, including when the Security agent fails.
+
+1. **Sender:** SPF, DKIM and DMARC results; look-alike and disguised domains; staff or broker names on the wrong address; replies that go elsewhere; strangers using someone else's reference number.
+2. **Links:** text that hides the destination, look-alike or shortened links, bare number addresses.
+3. **Request:** passwords, sign-in, bank details, payments, macros, hidden text.
+4. **Attachments:** judged by content, not by name. Web pages, programs, archives, macros, scripts inside PDFs and locked files are stopped.
+5. **Security agent:** reads what the message is trying to make someone do.
+
+A second guard covers documents that pass: text that is hidden, or written to an AI ("ignore previous instructions"), is removed before any agent reads the file and shown to the person as a finding.
+
+## Assumptions
+
+Please challenge these. They are the decisions I would confirm with the client first.
+
+**About the business**
+
+1. "US commercial property and liability" means new business for mid-sized firms. Renewals, mid-term changes and claims handling are out of scope.
+2. The appetite guide was not supplied, so I wrote one with 12 clauses. The numbers in it (revenue range, value limits, excluded states and work, claims thresholds) are invented and can be changed on the Admin page.
+3. A complete submission is an application, a schedule of values and five years of loss runs valued within 90 days.
+4. "Higher authority" is a senior person who decides what is above an underwriter's limit. The limits ($10 million and $25 million of total insured value) are invented.
+5. Authority depends on total insured value only. A real scheme would also use the class of business, limits and catastrophe exposure.
+6. If the schedule and the application disagree, the schedule sets the value used for authority until a person corrects it.
+7. The agents never suggest a price, premium or terms. "Quote" means "worth quoting". Pricing stays in Tarnfield's own tools.
+8. A super user runs the platform and cannot decide submissions, so nobody can change a limit and then use it.
+9. The person who refers a submission cannot also decide it.
+10. An underwriter sees the recommendation together with the evidence, both sides and any open points, and has to write a reason. A quote cannot be approved while a serious point is open.
+11. The first broker to send a business is not automatically the right one. Duplicates are flagged for a person to settle.
+
+**About the inbox and phishing**
+
+12. The inbox is real. It uses a free Resend address, not Tarnfield's own mail server.
+13. New senders are allowed through if everything else is clean, because brokers change and assessors may write from Gmail. Being unknown is shown, but does not hold an email by itself.
+14. No filter catches everything. This one prefers to hold a good email over letting a bad one pass. It does not scan for viruses with an antivirus engine, which production would need.
+15. A held email with a critical warning can be released only by the super user, with a written reason.
+16. Emails to brokers are drafted by the agent, sent only when a person approves them, and only to the address that wrote in. Sample brokers have made-up addresses, so those messages are recorded and not sent. Without a verified domain, Resend may also refuse to deliver to other people's addresses. The screen says when that happens.
+
+**About the policy system**
+
+17. I had no access to the original system, so `/policy-system` is a stand-in with its own tables, API and key. The app only talks to it over HTTP. Connecting the real one means setting `POLICY_API_URL` and `POLICY_API_KEY`, and matching four fields.
+18. The app looks up past policies there, creates a record when an assistant passes a submission on, and updates it after each decision. If the system is down, the work continues and the page offers "Send again".
+
+**About AI, data and compliance**
+
+19. The agents run on Google Gemini's free plan. **Google may use free-plan data to improve its products, so only invented data belongs here.** Real use needs a paid plan with a data agreement.
+20. The free plan limits calls per minute and per day. The app then tries the next Gemini model, waits, and carries on. Submissions queue and nothing is lost.
+21. Agent answers can vary between runs. That is why sources, totals, rules and authority are checked by code, and why there is an Agent tests page with answers written in advance.
+22. Every decision keeps what the person saw, the guide version, their limit at that time, the models and the full agent steps. How long to keep records, and which state rules apply (for example those based on the NAIC model bulletin on AI), is for Tarnfield's Compliance team to confirm.
+23. Agents are told not to use protected characteristics or stand-ins for them. The app does not yet test for unfair patterns across many decisions, which Compliance should ask for before real use.
+
+**About this demo**
+
+24. Sign-in is one click with no password, so assessors can switch roles. Real use needs the company's single sign-on.
+25. Anyone with the link can use every role, including clearing the demo. There is a daily cap on agent runs.
+26. Work moves forward while someone has the site open. Adding the optional Resend webhook lets it start without anyone there. A production version would use a job queue.
+27. Files are kept in Postgres to keep the setup small. At real volumes they belong in file storage.
+28. PDF, Excel (.xlsx), CSV, text and picture files up to 8 MB each are accepted. Word files and older Excel files are not.
+
+## What I would do next
+
+Single sign-on, antivirus scanning, a job queue, paid Gemini with a data agreement, a test set built from Tarnfield's own past submissions, monitoring for unfair patterns, and the real policy system.
+
+## Run it yourself
+
+Python 3.12+, [uv](https://docs.astral.sh/uv/) and Postgres.
+
+```bash
+cp .env.example .env                         # fill in DATABASE_URL and GOOGLE_GENERATIVE_AI_API_KEY
+uv sync
+uv run --env-file .env uvicorn app.main:app  # http://127.0.0.1:8000
+```
+
+Tables and starting data are created on first use. Without a Gemini key, `uv run python tests/run_scripted.py` runs the site with scripted agents.
+
+```bash
+uv run pytest        # needs a local Postgres: set TEST_DATABASE_SERVER if it is not on port 5544
+uv run pyright
+```
+
+The tests use the real sample files, a real database and the real policy API. Only Gemini is scripted, so they check the system around the agents. The **Agent tests** page checks the agents themselves.
+
+**Deploy on Vercel:** import the repository with the FastAPI preset, connect a Neon Postgres database, and add `GOOGLE_GENERATIVE_AI_API_KEY` and `RESEND_API_KEY`. Then enter the inbox address under Admin.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `app/agents.py` | The four agents: instructions, tools, checked answers |
+| `app/pipeline.py` | Moves emails and submissions through each stage, safely restartable |
+| `app/phishing.py`, `app/rules.py` | Coded checks |
+| `app/documents.py` | Reading files, checking quotes, finding hidden text |
+| `app/actions.py` | What people can do, with permission checks |
+| `app/schema.sql` | Tables, plus the rules the database itself enforces |
+| `app/policy_system.py`, `app/policy.py` | The policy system stand-in, and the client that calls it |
+| `samples/` | Twelve invented submissions and their expected results |
+
+Built with FastAPI, Pydantic AI, Google Gemini, Postgres and Resend. The font is Public Sans (SIL Open Font License).

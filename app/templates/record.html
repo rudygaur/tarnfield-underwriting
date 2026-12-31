@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Record {{ s.ref }}{% endblock %}
+{% block width %}narrow record{% endblock %}
+{% block main %}
+<p class="crumb"><a href="/s/{{ s.ref }}">{{ s.ref }}</a> / Record</p>
+<h1>{{ s.insured }}: full record</h1>
+<p class="noprint"><a class="button" href="/s/{{ s.ref }}/record.json">Download as JSON</a> <button type="button" data-print>Print</button></p>
+<dl class="facts"><div><dt>Reference</dt><dd>{{ s.ref }}</dd></div><div><dt>Status</dt><dd>{{ STATUS[s.status] }}</dd></div><div><dt>Insured value</dt><dd>{{ s.tiv|money }}</dd></div><div><dt>Guide</dt><dd>Version {{ s.guide_version }}</dd></div></dl>
+<section><h2>Decisions by people</h2>{% for d in decisions %}<div class="decided {{ d.outcome }}"><h3>{{ OUTCOME[d.outcome] }}</h3><p>{{ d.reason }}</p><small>{{ d.name }}, {{ ROLE[d.role] }}, {{ d.created_at|when }}. Limit then: {{ d.limit_at_time|money if d.limit_at_time else 'none' }}. Insured value then: {{ d.tiv_at_time|money }}. Guide version {{ d.guide_version }}.{% if d.agreed is not none %} {{ 'Agreed with' if d.agreed else 'Differed from' }} the agents.{% endif %}</small><details><summary>What they saw when they decided</summary><pre>{{ d.snapshot|pretty }}</pre></details></div>{% else %}<p class="empty">No decision yet.</p>{% endfor %}</section>
+<section><h2>Documents</h2><ul class="plain">{% for d in docs %}<li>{{ d.filename }}, {{ KIND.get(d.kind, 'not classified')|lower }}<br><code>SHA-256 {{ d.sha256 }}</code></li>{% endfor %}</ul></section>
+<section><h2>What each agent did</h2>{% for r in runs %}<details class="big"><summary>{{ r.agent }}{% if r.round %}, round {{ r.round }}{% endif %} <span class="soft">{{ r.model }}, {{ r.started_at|when }}{% if r.finished_at %}, {{ (r.finished_at - r.started_at).seconds }} s{% endif %}{% if r.status != 'ok' %}, <span class="warn">{{ r.status }}</span>{% endif %}</span></summary>
+{% if r.error %}<p class="warn">{{ r.error }}</p>{% endif %}
+{% for x in r.steps %}<div class="step {{ x.type }}"><b>{% if x.type == 'call' %}Used {{ x.tool }}{% elif x.type == 'result' %}{{ x.tool }} answered{% elif x.type == 'sent_back' %}Code sent it back{% else %}Said{% endif %}</b><pre>{{ x.text or (x.input if x.type == 'call' else x.output)|pretty }}</pre></div>{% endfor %}
+<details><summary>Instructions and material it was given (version {{ r.prompt_version }})</summary><pre>{{ r.prompt }}</pre></details></details>{% endfor %}</section>
+<section><h2>Every event</h2><ol class="history">{% for e in events %}<li><time>{{ e.at|when }}</time><span><b>{{ e.actor }}</b> {{ e.action[0]|lower ~ e.action[1:] }}{% if e.detail %}<small><code>{{ e.detail|tojson }}</code></small>{% endif %}</span></li>{% endfor %}</ol></section>
+{% endblock %}
