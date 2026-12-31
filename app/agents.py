@@ -24,7 +24,7 @@ from . import documents as docs
 from .db import must, q, set_setting, setting
 
 PROMPT_VERSION = "2026-12-31"
-MODELS = [m.strip() for m in (os.environ.get("GEMINI_MODELS") or "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
+MODELS = [m.strip() for m in (os.environ.get("GEMINI_MODELS") or "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",") if m.strip()]
 DAILY_RUN_CAP = int(os.environ.get("DAILY_RUN_CAP") or 300)
 RETRY_WAIT = 20.0
 
@@ -46,16 +46,26 @@ def _chain(name: str) -> list[tuple[str, Any]]:
     from pydantic_ai.providers.google import GoogleProvider
 
     provider = GoogleProvider(api_key=os.environ.get("GOOGLE_GENERATIVE_AI_API_KEY") or os.environ["GEMINI_API_KEY"])
-    # The Reviewer starts on a different model from the Analyst, so it is a second opinion and not an echo.
-    ids = MODELS[1:] + MODELS[:1] if name == "Reviewer" else MODELS
+    # Each free model has its own small daily limit. Reading and screening are checked by code, so they start on the
+    # light models and leave the strongest ones for judgement. The Reviewer starts on a different model from the Analyst.
+    if name in ("Security", "Reader"):
+        ids = [m for m in MODELS if "lite" in m] + [m for m in reversed(MODELS) if "lite" not in m]
+    else:
+        ids = MODELS[1:] + MODELS[:1] if name == "Reviewer" else MODELS
     now = datetime.now(timezone.utc).isoformat()
     busy = setting("busy_models") or {}
     ids = sorted(ids, key=lambda i: busy.get(i, "") > now)  # a model that just said "too busy" goes to the back of the line
     return [(i, GoogleModel(i, provider=provider)) for i in ids]
 
 
-def _mark_busy(model_id: str, minutes: int):
-    until = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
+def _mark_busy(model_id: str, e: ModelHTTPError):
+    """How long to leave a model alone, from what Google said."""
+    now, text = datetime.now(timezone.utc), str(e).lower()
+    if e.status_code == 429 and "per day" in text:
+        until = now + timedelta(hours=24 - (now.hour - 8) % 24)  # free daily limits reset at midnight Pacific
+    else:
+        until = now + timedelta(minutes={429: 1, 404: 1440}.get(e.status_code, 3))
+    until = until.isoformat()
     set_setting("busy_models", {**(setting("busy_models") or {}), model_id: until})
 
 
@@ -77,10 +87,11 @@ def _steps(messages) -> list[dict]:
 
 def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], prompt: list, *, submission: int | None = None, email: int | None = None, round: int | None = None, thinking: str = "LOW") -> Any:
     """Run one agent, move to the next model when a free limit is hit, and keep a full record of every step."""
-    if must("select count(*) n from agent_runs where started_at > now() - interval '24 hours'")["n"] >= DAILY_RUN_CAP:
+    if must("select count(*) n from agent_runs where status<>'failed' and started_at > now() - interval '24 hours'")["n"] >= DAILY_RUN_CAP:
         raise Paused(f"The daily limit of {DAILY_RUN_CAP} agent runs has been reached.")
     text = "\n\n".join(p if isinstance(p, str) else f"[attached file: {p.media_type}]" for p in prompt)
     last: Exception | None = None
+    busy = False
     for lap in range(2):
         if lap:
             time.sleep(RETRY_WAIT)
@@ -97,16 +108,18 @@ def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], pro
                       [Jsonb(_steps(messages)), Jsonb(result.output.model_dump()), u.input_tokens, u.output_tokens, run["id"]])
                     return result.output
                 except Exception as e:
-                    last = e
+                    if not (isinstance(e, ModelHTTPError) and e.status_code in (404, 429, 500, 503)):
+                        last = e  # a real problem with this piece of work, not only a full or missing model
                     q("update agent_runs set status='failed', error=%s, steps=%s, finished_at=now() where id=%s", [f"{type(e).__name__}: {e}"[:600], Jsonb(_steps(messages)), run["id"]])
-                    if isinstance(e, ModelHTTPError) and e.status_code in (429, 500, 503):
-                        _mark_busy(model_id, 10 if e.status_code == 429 else 3)
+                    if isinstance(e, ModelHTTPError) and e.status_code in (404, 429, 500, 503):
+                        _mark_busy(model_id, e)
+                        busy = busy or e.status_code != 404
                     if isinstance(e, ModelHTTPError) and (e.status_code in (401, 403) or "api key" in str(e).lower()):
                         raise Paused("Google refused the API key. Check GOOGLE_GENERATIVE_AI_API_KEY.") from e
-        if not (isinstance(last, ModelHTTPError) and last.status_code in (429, 500, 503)):
+        if not busy:
             break
-    if isinstance(last, ModelHTTPError) and last.status_code == 429:
-        raise Paused("The free Gemini limit has been reached for now.")
+    if busy and not last:
+        raise Paused("Google's free Gemini models are busy or at their limit.")
     raise last or RuntimeError("No model is configured")
 
 

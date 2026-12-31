@@ -289,12 +289,16 @@ def test_another_projects_tables_are_left_alone(world):
     assert [r["t"] for r in q("select table_name t from information_schema.tables where table_schema='public'")] == ["users"]
 
 
-def test_an_overloaded_model_goes_to_the_back_of_the_line(world, monkeypatch):
+def test_a_model_at_its_limit_goes_to_the_back_of_the_line(world, monkeypatch):
+    from pydantic_ai.exceptions import ModelHTTPError
+
     from app import agents
+    from app.db import set_setting, setting
     monkeypatch.setattr(agents, "test_models", None)
     monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
     first = agents._chain("Analyst")[0][0]
-    agents._mark_busy(first, 3)
+    agents._mark_busy(first, ModelHTTPError(429, first, {"message": "requests per day limit exceeded"}))
     assert [m for m, _ in agents._chain("Analyst")][-1] == first
-    agents._mark_busy(first, -1)
-    assert agents._chain("Analyst")[0][0] == first
+    assert "T08:" in setting("busy_models")[first]
+    assert "lite" in agents._chain("Reader")[0][0] and agents._chain("Reviewer")[0][0] != first
+    set_setting("busy_models", {})

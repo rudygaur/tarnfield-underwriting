@@ -241,7 +241,7 @@ def health() -> list[dict]:
     checked = setting("inbox_checked") or {}
     paused = setting("paused")
     is_paused = paused and datetime.fromisoformat(paused["until"]) > datetime.now(timezone.utc)
-    runs = must("select count(*) n from agent_runs where started_at > now() - interval '24 hours'")["n"]
+    runs = must("select count(*) n from agent_runs where status<>'failed' and started_at > now() - interval '24 hours'")["n"]
     return [
         {"name": "Agents", "ok": agents.ready() and not is_paused, "text": paused["why"] if is_paused else f"Gemini connected. {runs} of {agents.DAILY_RUN_CAP} runs used in 24 hours." if agents.ready() else "No Gemini key. Add GOOGLE_GENERATIVE_AI_API_KEY."},
         {"name": "Inbox", "ok": bool(inbox.key()) and checked.get("ok", True), "text": "No email service. Add RESEND_API_KEY. Uploads and samples still work." if not inbox.key() else checked.get("why") or f"Connected. {inbox.address() or 'Address not entered yet: add it under Admin.'}"},
