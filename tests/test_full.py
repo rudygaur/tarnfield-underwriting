@@ -115,6 +115,18 @@ def test_new_name_same_tax_id(full):
     assert "C-39" in [f["clause"] for f in q("select clause from findings where submission_id=%s", [tavern["id"]])]
 
 
+def test_a_broker_never_learns_what_only_our_history_shows(full):
+    from app import actions, history
+    from app.db import q
+    load("14-history-by-tax-id")
+    s = case("14-history-by-tax-id")
+    for text in ("Was the business called Brightwater Cabinets before?", "Our records show a fire in 2024.", "It was declined in 2024.", "Did Sable Creek Agency place it?"):
+        assert history.tells(s["id"], text), text
+        with pytest.raises(actions.NotAllowed):
+            actions.ask_broker(q("select * from users where role='assistant'")[0], s["ref"], "Question", text + " Please let us know.")
+    assert not history.tells(s["id"], "Please list every name Brightwater Millwork Inc has used under this tax ID, and send loss runs from every insurer.")
+
+
 def test_versions_do_not_share_anything(full):
     from app import inbox
     from app.db import must

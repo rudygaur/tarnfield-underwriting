@@ -176,6 +176,8 @@ def ask_broker(user: dict, ref: str, subject: str, body: str) -> dict:
         subject = f"[{ref}] {subject}"
     if any(n.lower() in f"{subject}\n{body}".lower() for o in pipeline.similar(s["id"]) if o["other_broker"] for n in (o["ref"], o["broker_name"], o["broker_email"].rsplit("@", 1)[-1]) if n):
         raise NotAllowed("This message names another broker or their submission. Take that out first: brokers must not learn about each other from us.")
+    if history.tells(s["id"], f"{subject}\n{body}"):
+        raise NotAllowed("This message uses something from our own history of this business, such as an earlier name or decision. Ask openly instead: every name used under this tax ID, and loss runs from every insurer.")
     draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
     origin = must("select message_id, source from emails where id=%s", [s["email_id"]])
     with tx() as c:

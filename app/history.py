@@ -1,4 +1,6 @@
 """One history for each business, matched by federal tax ID. Used only by the full version."""
+import re
+
 from . import edition, policy
 from .db import audit, must, one, q
 from .rules import name_key, tax_key
@@ -32,6 +34,19 @@ def for_rules(sid: int) -> dict | None:
     names = {name_key(n): n for n in [b["name"], *(o["insured"] for o in others)] if name_key(n) != name_key(s["insured"])}
     claims = q("select loss_date,description,amount,source from past_claims where business_id=%s order by loss_date", [b["id"]])
     return {"name": b["name"], "names": list(names.values()), "claims": claims, "records": q("select * from past_records where business_id=%s order by on_date desc", [b["id"]])}
+
+
+_TELLS = re.compile(r"\b(our (own |internal )?(records?|files|history)|previously (declined|submitted|insured with us)|(was|were|been) declined)\b", re.I)
+
+
+def tells(sid: int, text: str) -> bool:
+    """Would this message tell the broker something we know only from our own history? It may have come from another broker."""
+    known = for_rules(sid) if edition.full() else None
+    if not known:
+        return False
+    names = [*known["names"], *(r["broker"] for r in known["records"] if r["broker"])]
+    written = name_key(" ".join(m["body"] for m in q("select body from emails where id=(select email_id from submissions where id=%s) or submission_id=%s", [sid, sid])))
+    return bool(_TELLS.search(text)) or any(name_key(n) in name_key(text) and name_key(n) not in written for n in names)
 
 
 def maybe(sid: int) -> list[dict]:

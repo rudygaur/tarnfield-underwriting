@@ -471,6 +471,8 @@ def analyst_agent(files: list[dict], email: str, record: dict, clauses: list[dic
             others = tools["similar"]()
             if a.broker_request and tells_of_others(f"{a.broker_request.subject}\n{a.broker_request.body}", [o for o in others if o["other_broker"]] if isinstance(others, list) else []):
                 out.append("The broker_request lets the broker know about another broker or submission. Remove that. Ask for a signed letter naming them as the broker instead.")
+            if a.broker_request and tools["tells"](f"{a.broker_request.subject}\n{a.broker_request.body}"):
+                out.append("The broker_request uses something only our own history shows: an earlier name, claim, decision or broker. Remove it. Ask openly instead: every name used under this tax ID in the last five years, and loss runs from every insurer for all five years.")
             for p in (*a.reasons_for, *a.reasons_against, *a.findings):
                 if p.quote and p.document is not None and check_source(files, email, p) == "unverified":
                     out.append(f'Quote not found on document {p.document} page {p.page}: "{p.quote[:80]}"')

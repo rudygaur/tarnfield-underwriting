@@ -51,8 +51,9 @@ CHECKS = "2026-12-31 pairs"  # change this when the coded rules change, so that 
 
 def _apply_new_checks():
     """Runs once after an update: open submissions get the new coded checks without using any agent."""
+    checks = CHECKS + (" and history" if edition.full() else "")
     if not one("""insert into settings(key,value) values ('checks',%s) on conflict (key) do update set value=excluded.value, updated_at=now()
-        where settings.value is distinct from excluded.value returning key""", [Jsonb(CHECKS)]):
+        where settings.value is distinct from excluded.value returning key""", [Jsonb(checks)]):
         return
     for s in q("select id,status from submissions where effective is null"):
         v = one("select value from extracted_values where submission_id=%s and field='effective_date' and current", [s["id"]])
@@ -61,9 +62,9 @@ def _apply_new_checks():
         recheck(s["id"])
         draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
         others = [o for o in similar(s["id"]) if o["other_broker"]]
-        if draft and tells_of_others(f"{draft['draft_subject']}\n{draft['draft_body']}", others):  # written before this rule existed: write it again
+        if draft and (tells_of_others(text := f"{draft['draft_subject']}\n{draft['draft_body']}", others) or history.tells(s["id"], text)):  # written before this rule existed: write it again
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
-            audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The drafted request mentioned another broker's submission"})
+            audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The drafted request mentioned another broker's submission or our own history"})
 
 
 def _sync_if_due() -> str:
@@ -353,7 +354,7 @@ def _analyse(sid: int, earlier: tuple[dict, str] | None = None) -> agents.Analys
     found, allowed, totals = rules_for(sid)
     files, email = case_files(sid, content=True), case_email(sid)
     clauses = clauses_of(s)
-    tools = {"rules": lambda: {"findings": found, "allowed": allowed, "totals": totals}, "policies": policy.look_up, "similar": lambda: [{k: str(v) if hasattr(v, "isoformat") else v for k, v in x.items() if k not in ("id", "stage", "round", "tax_id")} for x in similar(sid)] or "None found."}
+    tools = {"rules": lambda: {"findings": found, "allowed": allowed, "totals": totals}, "policies": policy.look_up, "tells": lambda text: history.tells(sid, text), "similar": lambda: [{k: str(v) if hasattr(v, "isoformat") else v for k, v in x.items() if k not in ("id", "stage", "round", "tax_id")} for x in similar(sid)] or "None found."}
     a, overruled = agents.analyst_agent(files, email, record_for(sid, s["round"]), clauses, tools, sid, s["round"], earlier)
     ids = {f["n"]: f["id"] for f in files}
 
