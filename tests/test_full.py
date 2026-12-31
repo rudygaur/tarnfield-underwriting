@@ -194,3 +194,20 @@ def test_people_who_are_not_demo_logins_must_sign_in_again(full):
     c = TestClient(app)
     c.cookies.set(name, token)
     assert "Sign in" in c.get("/full").text
+
+
+def test_agents_do_not_accuse_people(full):
+    from app import agents, pipeline
+    from app.db import q, setting
+    load("14-history-by-tax-id")
+    s = case("14-history-by-tax-id")
+    assert s["stage"] == "done"
+    assert agents.accuses("The broker is misrepresenting the safety features") and not agents.accuses("The loss runs do not show the 2024 fire")
+    pipeline._apply_new_checks()
+    assert setting("checks") and case("14-history-by-tax-id")["stage"] == "done"  # a fair analysis is left alone
+    q("update recommendations set review_note='A potential deception.' where submission_id=%s", [s["id"]])
+    q("update settings set value='\"older\"' where key='checks'")
+    pipeline._apply_new_checks()
+    assert case("14-history-by-tax-id")["stage"] == "analyse"
+    with edition.use("core"):
+        assert not agents.accuses("A potential deception.") and "our own history" not in agents._guide_text([])

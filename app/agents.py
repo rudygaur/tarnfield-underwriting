@@ -7,6 +7,7 @@ Reviewer  reads the documents again and tries to prove the Analyst wrong.
 """
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal
@@ -400,8 +401,24 @@ def _depth() -> str:
     return "LOW" if edition.full() else "MEDIUM"  # the fuller guide is longer, and slow answers time out
 
 
+FAIR = """
+
+How to treat our own history (this version keeps it)
+- An old decision is not evidence about today. If the broker says a problem has since been fixed, that is news to confirm, not a contradiction.
+- A claim missing from the loss runs, or a new business name, is a question to ask. There is often an ordinary reason. State what differs and what would settle it. Never write that someone lied, hid or misrepresented anything."""
+_ACCUSES = re.compile(r"\b(decepti\w*|deceiv\w*|misrepresent\w*|fraud\w*|dishonest\w*|lied)\b", re.I)
+
+
+def accuses(text: str) -> bool:
+    """In the full version, agents may point at a difference but not accuse a person of anything."""
+    return edition.full() and bool(_ACCUSES.search(text))
+
+
+ACCUSED = "Do not accuse anyone of deceiving us. Say what differs and what would settle it."
+
+
 def _guide_text(clauses: list[dict]) -> str:
-    return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses)
+    return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses) + (FAIR if edition.full() else "")
 
 
 ANALYST = """You are the Analyst agent at Tarnfield Commercial Insurance. You prepare a commercial property and liability submission for an underwriter. A person makes the decision. Your job is to make that decision quick and well informed.
@@ -478,6 +495,8 @@ def analyst_agent(files: list[dict], email: str, record: dict, clauses: list[dic
                     out.append(f'Quote not found on document {p.document} page {p.page}: "{p.quote[:80]}"')
                 if p.clause and p.clause not in ids:
                     out.append(f"No such clause: {p.clause}.")
+            if accuses(" ".join([a.summary, *(p.text for p in (*a.reasons_for, *a.reasons_against))])):
+                out.append(ACCUSED)
             unjudged = [c["id"] for c in clauses if c["by"] == "agent" and c["id"] not in {j.clause for j in a.judged_clauses}]
             if unjudged:
                 out.append(f"Judge these clauses: {', '.join(unjudged)}.")
@@ -534,6 +553,8 @@ Appetite guide
 def reviewer_agent(files: list[dict], email: str, record: dict, analysis: dict, rule_findings: list[dict], clauses: list[dict], submission: int, round: int) -> Review:
     def problems(r: Review) -> list[str]:
         out = [f'Quote not found: "{c.quote[:80]}"' for c in r.challenges if c.quote and c.document is not None and check_source(files, email, c) == "unverified"]
+        if accuses(" ".join([r.note, *(c.detail for c in r.challenges)])):
+            out.append(ACCUSED)
         return out + (["A challenge needs at least one item."] if r.verdict == "challenge" and not r.challenges else [])
 
     prompt = f"Record from the Reader:\n{json.dumps(record, default=str)}\n\nFindings from the coded rules (these are facts, already shown to the underwriter):\n{json.dumps(rule_findings)}\n\nAnalysis to test:\n{json.dumps(analysis)}\n\n{documents_prompt(files, email)}"

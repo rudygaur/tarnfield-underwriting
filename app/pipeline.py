@@ -51,7 +51,7 @@ CHECKS = "2026-12-31 pairs"  # change this when the coded rules change, so that 
 
 def _apply_new_checks():
     """Runs once after an update: open submissions get the new coded checks without using any agent."""
-    checks = CHECKS + (" and history" if edition.full() else "")
+    checks = CHECKS + (" and history, fairly" if edition.full() else "")
     if not one("""insert into settings(key,value) values ('checks',%s) on conflict (key) do update set value=excluded.value, updated_at=now()
         where settings.value is distinct from excluded.value returning key""", [Jsonb(checks)]):
         return
@@ -62,7 +62,11 @@ def _apply_new_checks():
         recheck(s["id"])
         draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
         others = [o for o in similar(s["id"]) if o["other_broker"]]
-        if draft and (tells_of_others(text := f"{draft['draft_subject']}\n{draft['draft_body']}", others) or history.tells(s["id"], text)):  # written before this rule existed: write it again
+        latest = must("select summary,reasons_for,reasons_against,review_note from recommendations where submission_id=%s order by id desc limit 1", [s["id"]])
+        if agents.accuses(" ".join([latest["summary"], latest["review_note"] or "", *(p["text"] for p in latest["reasons_for"] + latest["reasons_against"])])):
+            q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
+            audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The analysis accused someone instead of saying what differs"})
+        elif draft and (tells_of_others(text := f"{draft['draft_subject']}\n{draft['draft_body']}", others) or history.tells(s["id"], text)):  # written before this rule existed: write it again
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
             audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The drafted request mentioned another broker's submission or our own history"})
 
