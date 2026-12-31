@@ -401,13 +401,12 @@
     "history"
    ],
    "tiv": 4900000
-  },
-  "full_only": true
+  }
  },
  {
   "key": "15-fuller-guide",
   "title": "Copper Lantern Taverns",
-  "tests": "Nothing excluded, but the fuller guide has clauses for alcohol sales, late closing and solid fuel cooking",
+  "tests": "Nothing excluded, but the guide has clauses for alcohol sales, late closing and solid fuel cooking",
   "from_name": "Joanna Feld",
   "from_addr": "joanna.feld@harborpine.example",
   "reply_to": "",
@@ -433,7 +432,6 @@
     "appetite"
    ],
    "tiv": 5150000
-  },
-  "full_only": true
+  }
  }
 ]

@@ -7,23 +7,23 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
-<body data-base="{{ base() }}"{% if user %} data-signed-in{% endif %}>
+<body{% if user %} data-signed-in{% endif %}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="brand" href="{{ base() }}{{ '/work' if user else '/' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15 8.5 5l4 6 2.5-3.5L22 15z"/><path d="M4 18.5h16M7 21.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Tarnfield{% if full() %} <small class="ed">Full version</small>{% endif %}</a>
+  <a class="brand" href="{{ '/work' if user else '/' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15 8.5 5l4 6 2.5-3.5L22 15z"/><path d="M4 18.5h16M7 21.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Tarnfield</a>
   {% if user %}
   <nav aria-label="Main">
     {% set r = user.role %}
-    {% macro link(href, text, n=0) %}<a href="{{ base() }}{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ text }}{% if n %} <b class="count">{{ n }}</b>{% endif %}</a>{% endmacro %}
+    {% macro link(href, text, n=0) %}<a href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ text }}{% if n %} <b class="count">{{ n }}</b>{% endif %}</a>{% endmacro %}
     {{ link('/work', 'Work') }}
     {% if r == 'assistant' %}{{ link('/new', 'Add a submission') }}{% endif %}
     {% if r in ('assistant', 'super') %}{{ link('/held', 'Held email', held_count) }}{% endif %}
-    {% if full() %}{{ link('/businesses', 'Businesses') }}{{ link('/guide', 'Guide') }}{% endif %}
+    {{ link('/businesses', 'Businesses') }}{{ link('/guide', 'Guide') }}
     {% if r in ('authority', 'super') %}{{ link('/insights', 'Insights') }}{{ link('/records', 'Records') }}{{ link('/admin/quality', 'Agent tests') }}{% endif %}
     {% if r == 'super' %}{{ link('/admin', 'Admin') }}{% endif %}
-    <a href="{{ base() }}/policy-system" target="_blank" rel="noopener">Policy system ↗</a>
+    <a href="/policy-system" target="_blank" rel="noopener">Policy system ↗</a>
   </nav>
-  <form method="post" action="{{ base() }}/signout" class="me"><span><b>{{ user.name }}</b><small>{{ ROLE[user.role] }}</small></span><button class="quiet">Sign out</button></form>
+  <form method="post" action="/signout" class="me"><span><b>{{ user.name }}</b><small>{{ ROLE[user.role] }}</small></span><button class="quiet">Sign out</button></form>
   {% endif %}
 </header>
 {% if flash %}<div class="flash{% if flash[0] == '!' %} bad{% endif %}" role="status">{{ flash.lstrip('!') }}</div>{% endif %}

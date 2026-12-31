@@ -2,18 +2,7 @@
 
 Brokers email insurance submissions to a shared inbox. Four AI agents do the first read. A person makes every decision.
 
-There are two versions, on one site and with the same logins:
-
-| | First version | Full version |
-|---|---|---|
-| **Open it** | https://tarnfield-underwriting-weld.vercel.app | https://tarnfield-underwriting-weld.vercel.app/full |
-| Four agents, phishing checks, roles, limits, policy system | yes | yes |
-| Appetite guide | 12 clauses | 143 clauses, including 80 types of business |
-| One history for each business, matched by tax ID | | yes |
-| Samples | 13 | 15 |
-| References | `TCI-1001` | `TCF-1001` |
-
-**If you only open one, open the full version.** The first version stays as it was, to show the smallest thing that does the job. Each has its own tables, so nothing you do in one changes the other.
+**Open it:** https://tarnfield-underwriting-weld.vercel.app
 
 More to read: [technical document](docs/Tarnfield-Technical-Document.pdf), [functional document](docs/Tarnfield-Functional-Document.pdf), [demo script](docs/Tarnfield-Demo-Script.pdf).
 
@@ -33,8 +22,6 @@ Tarnfield Commercial Insurance, its people, its brokers and every submission her
 
 ## Try it in five minutes
 
-Steps 1 to 7 work in both versions. Steps 8 and 9 need the full version.
-
 1. The samples are normally loaded already. If the list is empty, sign in as **Sam Whitlock** (super user) and load them under **Admin**. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
 2. Sign in as **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
 3. Open **Held email** to see two phishing emails that no agent was allowed to open.
@@ -42,8 +29,8 @@ Steps 1 to 7 work in both versions. Steps 8 and 9 need the full version.
 5. Open **Marlowe Tile Supply**: the application is a Word file, and the claims history was only shared as a Google Drive link. The agents say so instead of opening the link.
 6. Pass the **Larkfield** file you kept to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Sign in as each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
 7. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
-8. In the full version, open **Brightwater Millwork**. The name is new, but the tax ID belongs to a business Tarnfield declined in 2024 under another name, and the new loss runs leave out a fire we already know about. **Business history** shows everything in one place.
-9. Open **Copper Lantern Taverns**. Nothing in it is excluded, but the fuller guide refers bars that earn more than 30% from alcohol. **Guide** lists every clause.
+8. Open **Brightwater Millwork**. The name is new, but the tax ID belongs to a business Tarnfield declined in 2024 under another name, and the new loss runs leave out a fire we already know about. **Business history** shows everything in one place.
+9. Open **Copper Lantern Taverns**. Nothing in it is excluded, but the guide refers bars that earn more than 30% from alcohol. **Guide** lists every clause.
 
 ## How it works
 
@@ -117,9 +104,9 @@ Code compares every new submission with the earlier ones: tax ID first, then nam
 
 Brokers never learn about each other. A drafted request that hints at another broker is sent back to the agent, and a person's message that names one is refused.
 
-### One history for each business (full version)
+### One history for each business
 
-A federal tax ID stays the same when a business changes its name or its broker, so that is what the full version matches on. The **Businesses** page puts everything for one tax ID together: names used, brokers, earlier submissions, policies, decisions with their reasons, and claims from every source.
+A federal tax ID stays the same when a business changes its name or its broker, so that is what the app matches on. The **Businesses** page puts everything for one tax ID together: names used, brokers, earlier submissions, policies, decisions with their reasons, and claims from every source.
 
 New files are compared with that history, by code:
 
@@ -133,11 +120,13 @@ New files are compared with that history, by code:
 | An agent accuses someone of deceiving us | It is sent back. It may say what differs and what would settle it |
 | The file gives no tax ID | Nothing is matched. If the name fits a business we know, a person can link them and has to say how they know |
 
-### The fuller appetite guide (full version)
+### The appetite guide
+
+The guide has 143 clauses in five sections.
 
 | Section | Clauses | About |
 |---|---|---|
-| G | 12 | The first version's guide, unchanged |
+| G | 12 | General: states, excluded work, size, values, claims history, liability limits |
 | P | 24 | Property: roofs, sprinklers, cooking, storage, dust, wind, earthquake |
 | L | 17 | Liability: subcontractors, alcohol, imports, new businesses |
 | S | 10 | The submission: tax ID, signatures, repeated claims, fair treatment |
@@ -152,7 +141,7 @@ Please challenge these. They are the decisions I would confirm with the client f
 **About the business**
 
 1. "US commercial property and liability" means new business for mid-sized firms. Renewals, mid-term changes and claims handling are out of scope.
-2. The appetite guide was not supplied, so I wrote one with 12 clauses, and a fuller one with 143 for the full version. The numbers in it (revenue range, value limits, excluded states and work, claims thresholds) are invented and can be changed on the Admin page. An underwriter at Tarnfield should replace all of it.
+2. The appetite guide was not supplied, so I wrote one with 143 clauses. The numbers in it (revenue range, value limits, excluded states and work, claims thresholds) are invented and can be changed on the Admin page. An underwriter at Tarnfield should replace all of it.
 3. A complete submission is an application, a schedule of values and five years of loss runs valued within 90 days.
 4. "Higher authority" is a senior person who decides what is above an underwriter's limit. The limits ($10 million and $25 million of total insured value) are invented.
 5. Authority depends on total insured value only. A real scheme would also use the class of business, limits and catastrophe exposure.
@@ -195,14 +184,13 @@ Please challenge these. They are the decisions I would confirm with the client f
 30. Requests for cover starting within 90 days of each other count as the same request. Files whose cover starts within 14 days are marked in the work list. Both numbers are mine.
 31. The work list is ordered by the date the broker needs an answer, or by the cover start if they gave no date.
 
-**About the full version**
+**About business history and types of business**
 
 32. A federal tax ID identifies one business. A group with several companies has several, and the app does not know they belong together.
 33. If the file gives no tax ID, histories are never merged on the name alone. A person can link them.
 34. What Tarnfield knew before this app (two businesses, with past policies, a decline and past claims) is sample data. Real use would import it from the policy and claims systems.
 35. Two reports of a claim within seven days of each other are the same claim.
 36. A type of business is recognised from words in the class code and the description. If nothing matches, an underwriter has to judge it.
-37. Both versions read the same inbox, so a real email appears in both. A reply goes only to the version that asked.
 
 ## What I would do next
 
@@ -238,16 +226,15 @@ The tests use the real sample files, a real database and the real policy API. On
 | `app/phishing.py`, `app/rules.py` | Coded checks |
 | `app/documents.py` | Reading files, checking quotes, finding hidden text |
 | `app/actions.py` | What people can do, with permission checks |
-| `app/schema.sql`, `app/schema_full.sql` | Tables, plus the rules the database itself enforces |
-| `app/edition.py` | Decides which version a request belongs to |
-| `app/history.py` | One history for each business (full version) |
-| `app/guide_full.py`, `app/rules_full.py` | The fuller guide and its coded checks (full version) |
+| `app/schema.sql` | Tables, plus the rules the database itself enforces |
+| `app/history.py` | One history for each business |
+| `app/guide.py` | The appetite guide: numbers, clauses and types of business |
 | `app/policy_system.py`, `app/policy.py` | The policy system stand-in, and the client that calls it |
 | `samples/` | Fifteen invented submissions and their expected results |
 
 ## Database model
 
-Postgres. The first version uses the schema `tarnfield`, the full version `tarnfield_full`. Both have the same tables, and the full version adds `businesses`, `past_records` and `past_claims`. Only the main columns are drawn. The exact definition is in `app/schema.sql` and `app/schema_full.sql`.
+Postgres. The app uses the schema `tarnfield_full`, and the policy system stand-in `policy_system_full`. Only the main columns are drawn. The exact definition is in `app/schema.sql`.
 
 ```mermaid
 erDiagram
@@ -302,7 +289,7 @@ erDiagram
     int id PK
     text ref UK "TCF-1001"
     int email_id FK
-    int business_id FK "full version"
+    int business_id FK
     int owner_id FK
     int guide_version FK
     text status
@@ -429,14 +416,14 @@ erDiagram
 | `broker_requests` | Drafts, and what a person approved and sent |
 | `decisions` | The outcome, the reason, the limit then and what the person saw. Append-only |
 | `audit_events` | Everything that happened, by whom and when. Append-only |
-| **One history for each business (full version only)** | |
+| **One history for each business ** | |
 | `businesses` | One row for each federal tax ID |
 | `past_records` | Submissions and policies from before this app, and how they ended |
 | `past_claims` | Claims Tarnfield already knew about |
 | **Policy system stand-in (separate schema, reached only through its API)** | |
-| `policy_system.policies` | Past and current policies |
-| `policy_system.submissions` | The record created when a file is passed on, updated after each decision |
-| `policy_system.api_log` | Every call made to it |
+| `policy_system_full.policies` | Past and current policies |
+| `policy_system_full.submissions` | The record created when a file is passed on, updated after each decision |
+| `policy_system_full.api_log` | Every call made to it |
 
 **Rules the database enforces itself**
 

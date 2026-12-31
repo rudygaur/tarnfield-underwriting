@@ -53,7 +53,7 @@ def test_full_path_to_a_quote_and_the_policy_system(world):
     with pytest.raises(NotAllowed):
         actions.decide(tom, s["ref"], "quote", REASON)  # still with the assistant
     actions.hand_over(maya, s["ref"], tom["id"], "")
-    assert must("select * from policy_system.submissions where external_ref=%s", [s["ref"]])["status"] == "Under review"
+    assert must("select * from policy_system_full.submissions where external_ref=%s", [s["ref"]])["status"] == "Under review"
     with pytest.raises(NotAllowed):
         actions.decide(tom, s["ref"], "quote", "ok")  # no real reason
     with pytest.raises(NotAllowed):
@@ -61,7 +61,7 @@ def test_full_path_to_a_quote_and_the_policy_system(world):
     actions.decide(tom, s["ref"], "quote", REASON)
     d = must("select * from decisions where submission_id=%s", [s["id"]])
     assert d["agreed"] and d["limit_at_time"] == 10_000_000 and d["tiv_at_time"] == 8_600_000 and d["snapshot"]["values"]
-    p = must("select * from policy_system.submissions where external_ref=%s", [s["ref"]])
+    p = must("select * from policy_system_full.submissions where external_ref=%s", [s["ref"]])
     assert (p["status"], p["decided_by"]) == ("Approved to quote", "Tom Reyes")
 
 

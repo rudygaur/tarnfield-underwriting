@@ -60,5 +60,4 @@ details summary{cursor:pointer;font-weight:600;font-size:15px}.plain{padding-lef
 .login{display:grid;gap:14px;justify-items:start;background:#fff;border-radius:var(--r);padding:20px 24px 24px;margin:20px 0;max-width:440px}.login h2{margin:0}.login label,.login .notice{width:100%;margin:0}.who{margin:-6px 0 14px}
 #people h3{margin:28px 0 10px}
 .list .day{white-space:nowrap}.list tr.this{background:var(--wash)}.choose{background:var(--card);border:2px solid var(--tarn);border-radius:var(--r);padding:16px 20px;margin-top:12px}.choose h3{margin-top:0}.choose>label{display:block;margin-bottom:12px}.findings p.act{margin:0}.notice details{margin-top:8px}
-.ed{display:inline-block;color:#251800;background:#f0a92e;border-radius:4px;padding:0 7px;font-weight:600}
 .stances{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 16px;margin-top:10px;align-items:end}.narrowfield{max-width:360px;margin:14px 0}.clauses td:last-child{width:190px;font-size:13px}.clauses td:nth-child(2){width:240px}

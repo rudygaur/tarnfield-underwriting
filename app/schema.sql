@@ -68,6 +68,14 @@ create table if not exists emails (
   submission_id int
 );
 
+-- One history for each business, matched by its federal tax ID.
+create table if not exists businesses (
+  id serial primary key,
+  tax_id text not null unique check (tax_id ~ '^\d{9}$'),   -- what a business is matched by
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists submissions (
   id serial primary key,
   ref text not null unique,
@@ -91,6 +99,8 @@ create table if not exists submissions (
   first_response_at timestamptz,
   prepared_at timestamptz,
   policy_sync jsonb,
+  business_id int references businesses(id),
+  business_link text check (business_link in ('tax_id','person')),
   sample_key text
 );
 
@@ -288,18 +298,42 @@ begin
 end $$;
 create or replace trigger decisions_check before insert on decisions for each row execute function check_decision();
 
+create index if not exists sub_business on submissions(business_id);
+
+-- What Tarnfield already knew before this app: earlier submissions, policies and how they ended.
+create table if not exists past_records (
+  id serial primary key,
+  business_id int not null references businesses(id),
+  on_date date not null,
+  kind text not null check (kind in ('submission','policy')),
+  title text not null,
+  outcome text check (outcome in ('quoted','declined','cancelled','not renewed','left')),
+  broker text not null default '',
+  insured_value numeric,
+  detail text not null default ''
+);
+
+create table if not exists past_claims (
+  id serial primary key,
+  business_id int not null references businesses(id),
+  loss_date date not null,
+  description text not null,
+  amount numeric not null,
+  source text not null
+);
+
 -- Stand-in for the client's policy system. Separate schema: the app only reaches it over HTTP. --
-create schema if not exists policy_system;
-create table if not exists policy_system.policies (
+create schema if not exists policy_system_full;
+create table if not exists policy_system_full.policies (
   policy_no text primary key, insured text not null, state text not null, line text not null,
   effective date not null, expires date not null, status text not null, note text not null default ''
 );
-create table if not exists policy_system.submissions (
+create table if not exists policy_system_full.submissions (
   record_no serial primary key, external_ref text not null unique, insured text not null, status text not null,
   details jsonb not null, decided_by text, decision_reason text,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
-create table if not exists policy_system.api_log (
+create table if not exists policy_system_full.api_log (
   id bigserial primary key, at timestamptz not null default now(), method text not null, path text not null,
   status int not null, note text not null default ''
 );

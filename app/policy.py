@@ -6,8 +6,6 @@ from typing import Any
 
 import httpx
 
-from . import edition
-
 transport: httpx.BaseTransport | None = None  # tests plug the stand-in in here
 
 
@@ -23,7 +21,7 @@ def base_url() -> str:
     if os.environ.get("POLICY_API_URL"):
         return os.environ["POLICY_API_URL"].rstrip("/")
     host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") if os.environ.get("VERCEL_ENV") == "production" else os.environ.get("VERCEL_URL")
-    return (f"https://{host}" if host else f"http://127.0.0.1:{os.environ.get('PORT', '8000')}") + edition.base() + "/api/policy-system/v1"
+    return (f"https://{host}" if host else f"http://127.0.0.1:{os.environ.get('PORT', '8000')}") + "/api/policy-system/v1"
 
 
 def call(method: str, path: str, **kw) -> Any:

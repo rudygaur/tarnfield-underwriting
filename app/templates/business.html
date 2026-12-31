@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ names[0] }}{% endblock %}
 {% block main %}
-<p class="crumb"><a href="{{ base() }}/businesses">Businesses</a> / {{ tax(b.tax_id) }}</p>
+<p class="crumb"><a href="/businesses">Businesses</a> / {{ tax(b.tax_id) }}</p>
 <h1>{{ names[0] }}</h1>
 <dl class="facts">
   <div><dt>Federal tax ID</dt><dd>{{ tax(b.tax_id) }}</dd></div>
@@ -12,7 +12,7 @@
 {% if names|length > 1 %}<p class="notice">This tax ID has been used with {{ names|length }} names. Check why before relying on either history.</p>{% endif %}
 <section><h2>Submissions, policies and decisions</h2>
 <div class="scroll"><table class="list small"><thead><tr><th>Date</th><th>What</th><th>Name and broker</th><th class="num">Insured value</th><th>How it ended</th></tr></thead><tbody>
-{% for x in lines %}{% if x.s %}{% set s = x.s %}<tr><td class="day">{{ x.on }}</td><td><a href="{{ base() }}/s/{{ s.ref }}">{{ s.ref }}</a><small>{{ 'Linked by a person' if s.business_link == 'person' else 'Same tax ID' }}</small></td><td>{{ s.insured }}<small>{{ s.broker_name or s.broker_email }}</small></td><td class="num">{{ s.tiv|money if s.tiv is not none else '–' }}</td><td>{% if s.decided %}<b>{{ OUTCOME[s.decided] }}</b><small>{{ s.decided_by }}: {{ s.reason }}</small>{% else %}{{ STATUS[s.status] }}{% if s.recommended %}<small>Agents suggest: {{ OUTCOME[s.recommended]|lower }}</small>{% endif %}{% endif %}</td></tr>
+{% for x in lines %}{% if x.s %}{% set s = x.s %}<tr><td class="day">{{ x.on }}</td><td><a href="/s/{{ s.ref }}">{{ s.ref }}</a><small>{{ 'Linked by a person' if s.business_link == 'person' else 'Same tax ID' }}</small></td><td>{{ s.insured }}<small>{{ s.broker_name or s.broker_email }}</small></td><td class="num">{{ s.tiv|money if s.tiv is not none else '–' }}</td><td>{% if s.decided %}<b>{{ OUTCOME[s.decided] }}</b><small>{{ s.decided_by }}: {{ s.reason }}</small>{% else %}{{ STATUS[s.status] }}{% if s.recommended %}<small>Agents suggest: {{ OUTCOME[s.recommended]|lower }}</small>{% endif %}{% endif %}</td></tr>
 {% else %}{% set p = x.p %}<tr><td class="day">{{ x.on }}</td><td>{{ p.title }}<small>Before this app</small></td><td>{{ b.name }}<small>{{ p.broker }}</small></td><td class="num">{{ p.insured_value|money if p.insured_value is not none else '–' }}</td><td>{% if p.outcome %}<b>{{ p.outcome|capitalize }}</b>{% endif %}<small>{{ p.detail }}</small></td></tr>{% endif %}{% endfor %}
 </tbody></table></div></section>
 <section><h2>Claims from every source</h2><p class="hint">Two reports of a claim within seven days of each other count as the same claim.</p>

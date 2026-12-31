@@ -6,11 +6,10 @@ from uuid import uuid4
 import httpx
 from psycopg.types.json import Jsonb
 
-from . import edition, history, inbox, logins, pipeline, policy
+from . import history, inbox, logins, pipeline, policy
 from .agents import FIELDS, NUMERIC
 from .db import audit, must, one, q, tx
-from .guide import LABELS, RULES, clauses_for, money
-from .guide_full import CLASSES, LABELS_FULL, RULES_FULL, STANCE, clauses_full
+from .guide import CLASSES, LABELS, RULES, STANCE, clauses_for, money
 from .rules import num, tax_key, to_date
 
 
@@ -282,7 +281,7 @@ def sync_policy(sid: int, status: str | None = None, by: str | None = None, reas
 
 
 def same_as_business(user: dict, ref: str, business_id: int, note: str):
-    """Full version: there was no tax ID, and a person says which business this is."""
+    """There was no tax ID, and a person says which business this is."""
     need(user, "assistant", "underwriter", "authority")
     s, note = _case(ref), _reason(note)
     if business_id not in {b["id"] for b in history.maybe(s["id"])}:
@@ -344,9 +343,8 @@ def save_user(user: dict, uid: int, active: bool, limit: str, name: str, title: 
 def publish_guide(user: dict, form: dict, note: str) -> int:
     need(user, "super")
     note = _reason(note)
-    start, labels = (RULES_FULL, LABELS_FULL) if edition.full() else (RULES, LABELS)
     rules: dict = {}
-    for k, old in start.items():
+    for k, old in RULES.items():
         if k == "classes":  # only the stances that differ from the ones we start with
             rules[k] = {c["id"]: form[c["id"]] for c in CLASSES if form.get(c["id"]) in STANCE and form[c["id"]] != c["stance"]}
             continue
@@ -356,12 +354,12 @@ def publish_guide(user: dict, form: dict, note: str) -> int:
         else:
             n = num(raw)
             if n is None or n < 0:
-                raise NotAllowed(f"{labels[k]} needs a number.")
+                raise NotAllowed(f"{LABELS[k]} needs a number.")
             rules[k] = int(n) if float(n).is_integer() else n
     with tx() as c:
         q("select pg_advisory_xact_lock(771002)", [], c)
         v = must("select max(version)+1 v from guide_versions", [], c)["v"]
-        q("insert into guide_versions(version,published_by,note,rules,clauses) values (%s,%s,%s,%s,%s)", [v, user["id"], note, Jsonb(rules), Jsonb((clauses_full if edition.full() else clauses_for)(rules))], c)
+        q("insert into guide_versions(version,published_by,note,rules,clauses) values (%s,%s,%s,%s,%s)", [v, user["id"], note, Jsonb(rules), Jsonb(clauses_for(rules))], c)
         audit(user, "Appetite guide published", detail={"version": v, "note": note}, c=c)
     return v
 
@@ -376,11 +374,10 @@ def reset_demo(user: dict):
         q("delete from documents", [], c)
         q("update emails set submission_id=null", [], c)
         q("delete from submissions", [], c)
-        if edition.full():  # what Tarnfield knew before the app stays
-            q("delete from businesses b where not exists (select 1 from past_records p where p.business_id=b.id)", [], c)
+        q("delete from businesses b where not exists (select 1 from past_records p where p.business_id=b.id)", [], c)  # what Tarnfield knew before the app stays
         q("update emails set body='', html='', opinion=null, signals='[]', verdict='rejected', reviewed_reason='Cleared by a demo reset' where source='email'", [], c)
         q("delete from emails where source<>'email'", [], c)
-        q("delete from policy_system.submissions", [], c)
-        q("delete from policy_system.api_log", [], c)
+        q("delete from policy_system_full.submissions", [], c)
+        q("delete from policy_system_full.api_log", [], c)
         q("delete from settings where key='paused'", [], c)
         audit(user, "Demo data cleared", c=c)

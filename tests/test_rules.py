@@ -56,7 +56,7 @@ def test_frame_old_and_duplicate():
     assert "frame" in titles(run(locs=[{**LOC, "construction": "Frame", "sprinklered": False}]))
     assert "Older building" in titles(run(locs=[{**LOC, "year_built": 1948}]))
     assert "Older building" not in titles(run(locs=[{**LOC, "year_built": 1948}], other_text="Roof replaced 2019"))
-    assert "Same business" in titles(run(related=[{"ref": "TCI-1", "insured": "A", "broker_name": "B", "broker_email": ""}]))
+    assert "Same business" in titles(run(related=[{"ref": "TCF-1", "insured": "A", "broker_name": "B", "broker_email": ""}]))
 
 
 def test_helpers():
@@ -75,12 +75,12 @@ def test_a_returning_business_is_not_a_duplicate():
     assert relate(me, other("declined", start=date(2026, 3, 1))) == "returning"
     assert relate(me, other(broker="b@mine.example", start=date(2027, 9, 1))) == "open_request"
     assert relate(me, other("closed")) == "closed"
-    seen = run(related=[{"ref": "TCI-1", "insured": "A", "broker_name": "B", "broker_email": "", "relation": "returning", "outcome": "declined", "reason": "Too many claims"}])
+    seen = run(related=[{"ref": "TCF-1", "insured": "A", "broker_name": "B", "broker_email": "", "relation": "returning", "outcome": "declined", "reason": "Too many claims"}])
     assert "Too many claims" in seen[0]["detail"] and "quote" in allowed_outcomes(seen)
 
 
 def test_brokers_never_learn_about_each_other():
-    others = [{"ref": "TCI-1001", "broker_name": "Joanna Feld", "broker_email": "j@harborpine.example"}]
+    others = [{"ref": "TCF-1001", "broker_name": "Joanna Feld", "broker_email": "j@harborpine.example"}]
     assert tells_of_others("We have received competing submissions for this risk.", [])
     assert tells_of_others("Joanna Feld sent this too.", others)
     assert not tells_of_others("Please send a letter signed by the business naming you as its broker.", others)

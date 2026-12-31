@@ -1,12 +1,11 @@
-"""The full version at /full: one history per business, the fuller guide, and nothing leaking into the first version."""
+"""The appetite guide beyond the general clauses, and one history for each business."""
 from datetime import date
 
 import pytest
 from conftest import run_all
 
-from app import edition, guide_full, rules_full
-from app.guide import RULES
-from app.guide_full import RULES_FULL, classify, clauses_full, relevant
+from app import guide, rules
+from app.guide import RULES, classify, clauses_for, relevant
 
 DAY = date(2026, 12, 31)
 FILE = {"class_code": "12361 Building material dealers", "operations": "Wholesale of tile. No installation work.", "tax_id": "00-1112223", "revenue": "20000000", "subcontracted_cost": "0", "effective_date": "2027-02-01",
@@ -18,17 +17,16 @@ def titles(found):
     return [f["title"] for f in found]
 
 
-def check(values=None, locations=None, claims=(), rules=None):
-    return rules_full.more_rules({**FILE, **(values or {})}, locations or [PLACE], list(claims), DAY, rules or RULES_FULL)
+def check(values=None, locations=None, claims=(), numbers=None):
+    return rules.more_rules({**FILE, **(values or {})}, locations or [PLACE], list(claims), DAY, numbers or RULES)
 
 
 def test_guide_is_complete_and_has_no_repeats():
-    clauses = clauses_full(RULES_FULL)
+    clauses = clauses_for(RULES)
     ids = [c["id"] for c in clauses]
     assert len(ids) == len(set(ids)) and len(ids) > 130
     assert not [c for c in clauses if "{" in c["text"]]
-    assert {c["id"].split("-")[0] for c in clauses} == set(guide_full.SECTIONS)
-    assert all(RULES_FULL[k] == v for k, v in RULES.items())
+    assert {c["id"].split("-")[0] for c in clauses} == set(guide.SECTIONS)
 
 
 def test_clean_file_raises_only_a_note():
@@ -58,12 +56,12 @@ def test_places_and_claims():
 
 
 def test_super_user_can_change_a_stance():
-    found = check(rules={**RULES_FULL, "classes": {"C-26": "decline"}})
+    found = check(numbers={**RULES, "classes": {"C-26": "decline"}})
     assert found[0]["severity"] == "stop" and found[0]["allows"] == ["decline"]
 
 
 def test_agents_get_only_matching_types_of_business():
-    given = relevant(clauses_full(RULES_FULL), classify(FILE, [PLACE]))
+    given = relevant(clauses_for(RULES), classify(FILE, [PLACE]))
     kinds = [c["id"] for c in given if c["id"].startswith("C-")]
     assert "C-26" in kinds and len(kinds) <= 3 and len(given) > 60
 
@@ -71,21 +69,11 @@ def test_agents_get_only_matching_types_of_business():
 def test_history_rules():
     old = {"name": "Old Name LLC", "names": ["Old Name LLC"], "claims": [{"loss_date": date(2024, 3, 5), "description": "Fire", "amount": 88_500, "source": "x"}],
            "records": [{"on_date": date(2025, 2, 1), "kind": "policy", "outcome": "cancelled", "title": "", "detail": "Unpaid premium."}]}
-    found = rules_full.against_history(FILE, [], old, DAY)
+    found = rules.against_history(FILE, [], old, DAY)
     assert [f["severity"] for f in found] == ["check", "stop", "stop"]
     same = [{"loss_date": "2024-03-06", "paid": 1, "reserved": 0}]
-    assert "A claim we know about is missing from the loss runs" not in titles(rules_full.against_history(FILE, same, old, DAY))
-    assert rules_full.against_history(FILE, [], None, DAY) == []
-
-
-@pytest.fixture
-def full(world):
-    from app import actions
-    from app.db import one, q
-    with edition.use("full"):
-        actions.reset_demo(one("select * from users where role='super'"))
-        q("delete from emails")
-        yield
+    assert "A claim we know about is missing from the loss runs" not in titles(rules.against_history(FILE, same, old, DAY))
+    assert rules.against_history(FILE, [], None, DAY) == []
 
 
 def load(*keys):
@@ -99,7 +87,7 @@ def case(key):
     return must("select * from submissions where sample_key=%s", [key])
 
 
-def test_new_name_same_tax_id(full):
+def test_new_name_same_tax_id(world):
     from app import history
     from app.db import q
     load("14-history-by-tax-id", "15-fuller-guide")
@@ -115,7 +103,7 @@ def test_new_name_same_tax_id(full):
     assert "C-39" in [f["clause"] for f in q("select clause from findings where submission_id=%s", [tavern["id"]])]
 
 
-def test_a_broker_never_learns_what_only_our_history_shows(full):
+def test_a_broker_never_learns_what_only_our_history_shows(world):
     from app import actions, history
     from app.db import q
     load("14-history-by-tax-id")
@@ -127,20 +115,7 @@ def test_a_broker_never_learns_what_only_our_history_shows(full):
     assert not history.tells(s["id"], "Please list every name Brightwater Millwork Inc has used under this tax ID, and send loss runs from every insurer.")
 
 
-def test_versions_do_not_share_anything(full):
-    from app import inbox
-    from app.db import must
-    load("13-word-and-shared-link")
-    assert case("13-word-and-shared-link")["business_id"]
-    with edition.use("core"):
-        assert must("select count(*) n from submissions")["n"] == 0
-        assert not [c for c in must("select clauses from guide_versions order by version desc limit 1")["clauses"] if c["id"].startswith("C-")]
-        assert len(inbox.samples()) == 13
-        assert must("select count(*) n from policy_system.submissions")["n"] == 0
-    assert len(inbox.samples()) == 15
-
-
-def test_a_person_links_a_file_without_a_tax_id(full):
+def test_a_person_links_a_file_without_a_tax_id(world):
     from app import actions, history
     from app.db import q
     load("13-word-and-shared-link", "02-missing-loss-runs")
@@ -155,48 +130,32 @@ def test_a_person_links_a_file_without_a_tax_id(full):
     assert case("02-missing-loss-runs")["business_id"] != known
 
 
-def test_pages_and_sign_in_across_versions(full):
+def test_every_page_opens_and_the_old_address_still_works(world):
     from fastapi.testclient import TestClient
 
     from app.db import must, q
-    from app.main import _new_session, app, cookie
+    from app.main import COOKIE, _new_session, app
     load("14-history-by-tax-id")
-    with edition.use("core"):
-        name, token = cookie(), _new_session(must("select * from users where role='super'"))
     c = TestClient(app)
-    c.cookies.set(name, token)
-    r = c.get("/full", follow_redirects=True)
-    assert r.status_code == 200 and str(r.url).endswith("/full/work") and "Full version" in r.text
+    c.cookies.set(COOKIE, _new_session(must("select * from users where role='super'")))
     s = case("14-history-by-tax-id")
     for path in ("/work", "/businesses", "/businesses?find=cabinets", f"/business/{s['business_id']}", "/guide", "/admin", "/insights", "/records", "/admin/quality", f"/s/{s['ref']}", f"/s/{s['ref']}/record", "/policy-system", "/held"):
-        r = c.get("/full" + path)
-        assert r.status_code == 200, path
-        for link in ('href="/', 'action="/', 'src="/'):
-            assert not [x for x in r.text.split(link)[1:] if not x.startswith(("full", "static"))], (path, link)
-    assert c.get("/businesses").status_code == 404 and c.get("/guide").status_code == 404
-    assert "Full version" not in c.get("/work").text
-    form = {k: ", ".join(v) if isinstance(v, list) else str(v) for k, v in RULES_FULL.items() if k != "classes"} | {x["id"]: x["stance"] for x in guide_full.CLASSES} | {"C-26": "refer", "note": "Tile claims went up"}
-    r = c.post("/full/admin/guide", data=form, follow_redirects=False)
-    assert r.headers["location"].startswith("/full/admin")
+        assert c.get(path).status_code == 200, path
+    assert c.get("/full/work", follow_redirects=False).headers["location"] == "/work"
+    assert c.get("/full//else.example", follow_redirects=False).headers["location"] == "/else.example"  # never to another site
+    assert str(c.get("/full").url).endswith("/work")
+    form = {k: ", ".join(v) if isinstance(v, list) else str(v) for k, v in RULES.items() if k != "classes"} | {x["id"]: x["stance"] for x in guide.CLASSES} | {"C-26": "refer", "note": "Tile claims went up"}
+    before = must("select max(version) v from guide_versions")["v"]
+    assert c.post("/admin/guide", data=form, follow_redirects=False).headers["location"].startswith("/admin")
     g = q("select * from guide_versions order by version desc limit 1")[0]
+    assert g["version"] == before + 1
     assert g["rules"]["classes"] == {"C-26": "refer"} and next(x for x in g["clauses"] if x["id"] == "C-26")["text"].startswith("Refer.")
-    q("alter table guide_versions disable trigger user"); q("delete from guide_versions where version>3"); q("alter table guide_versions enable trigger user")
+    q("alter table guide_versions disable trigger user")
+    q("delete from guide_versions where version>%s", [before])
+    q("alter table guide_versions enable trigger user")
 
 
-def test_people_who_are_not_demo_logins_must_sign_in_again(full):
-    from fastapi.testclient import TestClient
-
-    from app.db import must, q
-    from app.main import _new_session, app, cookie
-    with edition.use("core"):
-        q("insert into users(name,title,email,role,demo) values ('New Person','x','new.person@tarnfield.example','super',false) on conflict do nothing")
-        name, token = cookie(), _new_session(must("select * from users where email='new.person@tarnfield.example'"))
-    c = TestClient(app)
-    c.cookies.set(name, token)
-    assert "Sign in" in c.get("/full").text
-
-
-def test_agents_do_not_accuse_people(full):
+def test_agents_do_not_accuse_people(world):
     from app import agents, pipeline
     from app.db import q, setting
     load("14-history-by-tax-id")
@@ -209,11 +168,9 @@ def test_agents_do_not_accuse_people(full):
     q("update settings set value='\"older\"' where key='checks'")
     pipeline._apply_new_checks()
     assert case("14-history-by-tax-id")["stage"] == "analyse"
-    with edition.use("core"):
-        assert not agents.accuses("A potential deception.") and "our own history" not in agents._guide_text([])
 
 
-def test_a_missing_tax_id_alone_does_not_hold_a_submission(full):
+def test_a_missing_tax_id_alone_does_not_hold_a_submission(world):
     from app import pipeline
     from app.db import q
     load("01-clean-manufacturer", "02-missing-loss-runs")

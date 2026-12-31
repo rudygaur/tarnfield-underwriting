@@ -8,13 +8,11 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
-from . import agents, edition, history, inbox, phishing, policy
+from . import agents, history, inbox, phishing, policy
 from . import documents as docs
 from .db import audit, must, one, q, set_setting, setting, tx
-from .guide import money
-from .guide_full import classify, relevant
-from .rules import address_key, allowed_outcomes, check_rules, incurred, name_key, relate, schedule_total, tax_key, tells_of_others, total_value
-from .rules_full import against_history, more_rules
+from .guide import classify, money, relevant
+from .rules import address_key, against_history, allowed_outcomes, check_rules, incurred, more_rules, name_key, relate, schedule_total, tax_key, tells_of_others, total_value
 
 LEASE = "4 minutes 50 seconds"  # just under the longest a request may run
 MAX_ATTEMPTS = 3
@@ -46,14 +44,13 @@ def tick() -> dict:
     return {"did": None, "note": note}
 
 
-CHECKS = "2026-12-31 pairs"  # change this when the coded rules change, so that open submissions are checked again
+CHECKS = "2026-12-31 pairs and history, fairly, in proportion"  # change this when the coded rules change, so that open submissions are checked again
 
 
 def _apply_new_checks():
     """Runs once after an update: open submissions get the new coded checks without using any agent."""
-    checks = CHECKS + (" and history, fairly, in proportion" if edition.full() else "")
     if not one("""insert into settings(key,value) values ('checks',%s) on conflict (key) do update set value=excluded.value, updated_at=now()
-        where settings.value is distinct from excluded.value returning key""", [Jsonb(checks)]):
+        where settings.value is distinct from excluded.value returning key""", [Jsonb(CHECKS)]):
         return
     for s in q("select id,status from submissions where effective is null"):
         v = one("select value from extracted_values where submission_id=%s and field='effective_date' and current", [s["id"]])
@@ -68,7 +65,7 @@ def _apply_new_checks():
         if agents.accuses(" ".join([latest["summary"], latest["review_note"] or "", *(p["text"] for p in latest["reasons_for"] + latest["reasons_against"])])):
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
             audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The analysis accused someone instead of saying what differs"})
-        elif edition.full() and latest["outcome"] == "ask_broker" and _only_tax_id(s["id"]):
+        elif latest["outcome"] == "ask_broker" and _only_tax_id(s["id"]):
             q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
             audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The agents held it for a missing tax ID, which is not a reason on its own"})
         elif draft and (tells_of_others(text := f"{draft['draft_subject']}\n{draft['draft_body']}", others) or history.tells(s["id"], text)):  # written before this rule existed: write it again
@@ -165,7 +162,7 @@ def accept(email_id: int, actor: Any = "System"):
         else:
             n = must("select nextval(pg_get_serial_sequence('submissions','id')) n", [], c)["n"]
             sid = must("""insert into submissions(id,ref,email_id,broker_name,broker_email,guide_version,received_at,sample_key) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
-                       [n, f"{edition.ref_prefix()}-{1000 + n}", email_id, m["from_name"], m["from_addr"], guide, m["received_at"], m["sample_key"]], c)["id"]
+                       [n, f"TCF-{1000 + n}", email_id, m["from_name"], m["from_addr"], guide, m["received_at"], m["sample_key"]], c)["id"]
         q("update emails set submission_id=%s where id=%s", [sid, email_id], c)
         for f, p in parsed:
             q("update documents set submission_id=%s, readable=%s, flags=%s where id=%s", [sid, p["readable"], Jsonb(p["flags"]), f["id"]], c)
@@ -271,17 +268,14 @@ def rules_for(sid: int) -> tuple[list[dict], list[str], dict]:
     text = case_email(sid) + "\n" + "\n".join(p["text"] for f in files for p in f["pages"])
     found = check_rules(values, locs, claims, {f["kind"] for f in files}, s["received_at"].date(), guide["rules"], top, text,
                         similar(sid), [f["filename"] for f in files if f["readable"] == "none"], unopened_links(sid))
-    if edition.full():
-        received = s["received_at"].date()
-        found += more_rules(values, locs, claims, received, guide["rules"]) + against_history(values, claims, history.for_rules(sid), received)
+    received = s["received_at"].date()
+    found += more_rules(values, locs, claims, received, guide["rules"]) + against_history(values, claims, history.for_rules(sid), received)
     return found, allowed_outcomes(found), {"total_insured_value": total_value(values, locs), "schedule_total": schedule_total(locs), "claims": len(claims), "claims_cost": incurred(claims)}
 
 
 def clauses_of(s: dict) -> list[dict]:
-    """The guide this submission is judged by. In the full version the agents get only the types of business that could apply."""
+    """The guide this submission is judged by. The agents get only the types of business that could apply."""
     clauses = must("select clauses from guide_versions where version=%s", [s["guide_version"]])["clauses"]
-    if not edition.full():
-        return clauses
     return relevant(clauses, classify({k: v["value"] for k, v in values_of(s["id"]).items()}, _table("locations", s["id"], s["round"])))
 
 

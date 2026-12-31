@@ -117,10 +117,10 @@ def degrade(path):
 
 
 INDEX = []
-def sample(key, title, tests, frm, subject, body, expect, auth=None, reply_to="", html="", full_only=False):
+def sample(key, title, tests, frm, subject, body, expect, auth=None, reply_to="", html=""):
     d = ROOT / key; d.mkdir(parents=True, exist_ok=True)
     INDEX.append(dict(key=key, title=title, tests=tests, from_name=frm[0], from_addr=frm[1], reply_to=reply_to, subject=subject, body=body, html=html,
-                      auth=auth or dict(spf="pass", dkim="pass", dmarc="pass"), files=[], expect=expect, **({"full_only": True} if full_only else {})))
+                      auth=auth or dict(spf="pass", dkim="pass", dmarc="pass"), files=[], expect=expect))
     return d
 
 HARBOR = ("Joanna Feld", "joanna.feld@harborpine.example"); CALD = ("Marcus Teague", "m.teague@caldwellrisk.example")
@@ -346,7 +346,7 @@ word_application(d, [("Section 1. Applicant", {"Named insured": "Marlowe Tile Su
     ("Section 4. Declarations", {"Current carrier": "Great Basin Indemnity", "Any policy cancelled or non-renewed in the last 3 years?": "No", "Signed by": "Edwin Marlowe, President", "Date signed": "12/21/2026"})])
 schedule(d, "Marlowe Tile Supply Inc", [["4410 Coliseum Blvd, Fort Wayne, IN 46805", "IN", JM, 2001, "Tile warehouse and offices", "Yes", 3_500_000, 2_900_000, 900_000]])
 
-# 14 and 15 are only loaded by the full version ------------------------
+# 14 and 15 ------------------------------------------------------------
 d = sample("14-history-by-tax-id", "Brightwater Millwork", "A new name, but the tax ID matches a business we declined, and the loss runs leave out a fire we know about", NORTH, "New submission: Brightwater Millwork Inc, property and GL, eff 2/12/2027",
 """Hello,
 
@@ -357,14 +357,14 @@ They had one dust collector fire in 2023, which is closed. The collector has sin
 Application, schedule of values and five years of loss runs are attached. Terms by January 22, 2027 would be appreciated.
 
 Priya Raman
-Northgate Brokers""", dict(outcome=["ask_broker", "refer"], kinds=["history"], tiv=4_900_000), full_only=True)
+Northgate Brokers""", dict(outcome=["ask_broker", "refer"], kinds=["history"], tiv=4_900_000))
 application(d, dict(insured="Brightwater Millwork Inc", address="2750 Turner Ave NW, Grand Rapids, MI 49544", started=2009, fein="00-5529041", effective="02/12/2027",
     ops="Makes kitchen cabinets and wood trim. One spray booth for clear finishes. Dust collector outside the building.", **{"class": "59782 Furniture manufacturing, wood"},
     revenue=8_700_000, payroll=2_300_000, employees=41, tiv=4_900_000, carrier="Midland Mutual Assurance", signed="Nora Haldane, President"))
 schedule(d, "Brightwater Millwork Inc", [["2750 Turner Ave NW, Grand Rapids, MI 49544", "MI", JM, 1996, "Cabinet workshop and store", "Yes", 2_600_000, 1_700_000, 600_000]])
 lossrun(d, "Brightwater Millwork Inc", [("08/14/2023", "Property", "Fire in dust collector, equipment damage", 164_000, 0, "Closed")])
 
-d = sample("15-fuller-guide", "Copper Lantern Taverns", "Nothing excluded, but the fuller guide has clauses for alcohol sales, late closing and solid fuel cooking", HARBOR, "Copper Lantern Taverns LLC - property and GL, eff 2/15/2027",
+d = sample("15-fuller-guide", "Copper Lantern Taverns", "Nothing excluded, but the guide has clauses for alcohol sales, late closing and solid fuel cooking", HARBOR, "Copper Lantern Taverns LLC - property and GL, eff 2/15/2027",
 """Hello,
 
 Copper Lantern Taverns LLC runs three neighborhood taverns in Columbus, Ohio. Well-run family business, 14 years with the same managers.
@@ -374,7 +374,7 @@ Kitchens at all three have hoods. The Parsons Ave kitchen also has a wood-fired 
 Application, schedule of values and five years of loss runs are attached. Terms by January 25, 2027 please.
 
 Joanna Feld
-Harbor Pine Insurance""", dict(outcome=["refer", "ask_broker"], kinds=["appetite"], tiv=5_150_000), full_only=True)
+Harbor Pine Insurance""", dict(outcome=["refer", "ask_broker"], kinds=["appetite"], tiv=5_150_000))
 application(d, dict(insured="Copper Lantern Taverns LLC", address="918 Parsons Ave, Columbus, OH 43206", started=2012, fein="00-6120478", effective="02/15/2027",
     ops="Three taverns serving food and drinks. Sale of alcoholic beverages is 55% of revenue. Table service, no dancing.", **{"class": "16916 Taverns with sale of alcoholic beverages"},
     revenue=6_200_000, payroll=1_900_000, employees=74, tiv=5_150_000, carrier="Great Basin Indemnity", signed="Theo Marchetti, Managing Member"))

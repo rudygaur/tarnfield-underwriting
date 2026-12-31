@@ -20,12 +20,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import actions, agents, edition, history, inbox, logins, phishing, pipeline, policy_system
+from . import actions, agents, history, inbox, logins, phishing, pipeline, policy_system
 from . import documents as docs
 from .actions import NotAllowed
 from .db import audit, must, one, q, setting, set_setting
-from .guide import LABELS, money
-from .guide_full import CLASSES, LABELS_FULL, SECTIONS, STANCE, stance
+from .guide import CLASSES, LABELS, SECTIONS, STANCE, money, stance
 from .rules import loc_value
 
 HERE = Path(__file__).parent
@@ -59,15 +58,14 @@ def show(field: str, value) -> str:
     return money(float(value)) if field in agents.MONEY and re.fullmatch(r"\d+(\.\d+)?", str(value)) else str(value)
 
 
-templates.env.globals.update(base=edition.base, full=edition.full, SECTIONS=SECTIONS, STANCE=STANCE, STATUS=STATUS, OUTCOME=OUTCOME, ROLE=ROLE, CHECK=CHECK, KIND=KIND, STAGE=STAGE, FIELDS={**agents.FIELDS, "total_insured_value": "Total insured value used for authority"}, loc_value=loc_value)
+templates.env.globals.update(SECTIONS=SECTIONS, STANCE=STANCE, STATUS=STATUS, OUTCOME=OUTCOME, ROLE=ROLE, CHECK=CHECK, KIND=KIND, STAGE=STAGE, FIELDS={**agents.FIELDS, "total_insured_value": "Total insured value used for authority"}, loc_value=loc_value)
 templates.env.filters.update(ago=ago, money=money, show=show, pretty=lambda v: json.dumps(v, indent=2, default=str, ensure_ascii=False),
                              when=lambda t: t.strftime("%-d %b %Y, %H:%M UTC") if t else "", iso=lambda s: datetime.fromisoformat(s).strftime("%-d %b %Y, %H:%M UTC") if s else "")
 
 
 # --- sign-in -----------------------------------------------------------------------------------------------------------
 
-def cookie() -> str:
-    return "tarnfield_session_full" if edition.full() else "tarnfield_session"
+COOKIE = "tarnfield_session_full"
 
 
 def _hash(token: str) -> str:
@@ -75,7 +73,7 @@ def _hash(token: str) -> str:
 
 
 def current(request: Request) -> dict | None:
-    token = request.cookies.get(cookie())
+    token = request.cookies.get(COOKIE)
     return one("select u.*, s.flash from sessions s join users u on u.id=s.user_id where s.token_hash=%s and s.expires_at > now() and u.active", [_hash(token)]) if token else None
 
 
@@ -105,17 +103,17 @@ def role(*roles: str):
 def page(request: Request, name: str, user: dict | None = None, **ctx) -> HTMLResponse:
     flash = (user or {}).get("flash")
     if flash:
-        q("update sessions set flash='' where token_hash=%s", [_hash(request.cookies[cookie()])])
+        q("update sessions set flash='' where token_hash=%s", [_hash(request.cookies[COOKIE])])
     held = must("select count(*) n from emails where verdict='held'")["n"] if user and user["role"] in ("assistant", "super") else 0
     return templates.TemplateResponse(request, name, {"user": user, "flash": flash, "held_count": held, "path": request.url.path, **ctx})
 
 
 def flash(request: Request, text: str):
-    q("update sessions set flash=%s where token_hash=%s", [text, _hash(request.cookies.get(cookie(), ""))])
+    q("update sessions set flash=%s where token_hash=%s", [text, _hash(request.cookies.get(COOKIE, ""))])
 
 
 def go(url: str) -> RedirectResponse:
-    return RedirectResponse(edition.base() + url, 303)
+    return RedirectResponse(url, 303)
 
 
 @app.exception_handler(SignIn)
@@ -179,9 +177,6 @@ async def headers(request: Request, call_next):
 def home(request: Request):
     if current(request):
         return go("/work")
-    user = _from_other_version(request)
-    if user:
-        return _signed_in(_new_session(user))
     return templates.TemplateResponse(request, "signin.html", {"user": None})
 
 
@@ -194,15 +189,8 @@ def _new_session(user: dict) -> str:
 
 def _signed_in(token: str) -> RedirectResponse:
     r = go("/work")
-    r.set_cookie(cookie(), token, max_age=43200, httponly=True, samesite="lax", secure=SECURE)
+    r.set_cookie(COOKIE, token, max_age=43200, httponly=True, samesite="lax", secure=SECURE)
     return r
-
-
-def _from_other_version(request: Request) -> dict | None:
-    """Someone signed in to one version with a shared demo login does not have to sign in again for the other. Added people do."""
-    with edition.use("core" if edition.full() else "full"):
-        there = current(request) if request.cookies.get(cookie()) else None
-    return one("select * from users where email=%s and role=%s and demo and active", [there["email"], there["role"]]) if there and there["demo"] else None
 
 
 @app.post("/signin")
@@ -212,7 +200,7 @@ def signin(request: Request, email: Text, password: Text):
     user, why = logins.check(email, password, ip)
     if not user:
         return templates.TemplateResponse(request, "signin.html", {"user": None, "why": why, "email": email}, 401)
-    old = request.cookies.get(cookie())
+    old = request.cookies.get(COOKIE)
     if old:
         q("delete from sessions where token_hash=%s", [_hash(old)])
     token = _new_session(user)
@@ -221,10 +209,10 @@ def signin(request: Request, email: Text, password: Text):
 
 @app.post("/signout")
 def signout(request: Request):
-    if request.cookies.get(cookie()):
-        q("delete from sessions where token_hash=%s", [_hash(request.cookies[cookie()])])
+    if request.cookies.get(COOKIE):
+        q("delete from sessions where token_hash=%s", [_hash(request.cookies[COOKIE])])
     r = go("/")
-    r.delete_cookie(cookie())
+    r.delete_cookie(COOKIE)
     return r
 
 
@@ -310,7 +298,7 @@ def submission(request: Request, ref: str, user: Person):
            "decide": (user["role"] == "underwriter" and s["status"] == "underwriter" and s["owner_id"] == user["id"]) or (user["role"] == "authority" and s["status"] == "referred")}
     can["choose"] = can["assistant"] or can["decide"]
     over = user["role"] == "underwriter" and user["tiv_limit"] is not None and (s["tiv"] is None or s["tiv"] > user["tiv_limit"])
-    extra = {"business": one("select * from businesses where id=%s", [s["business_id"]]), "maybe": history.maybe(s["id"])} if edition.full() else {}
+    extra = {"business": one("select * from businesses where id=%s", [s["business_id"]]), "maybe": history.maybe(s["id"])}
     return page(request, "case.html", user, **c, **extra, underwriters=uws, fit=fit, can=can, over=over, same=same_business(c), links=pipeline.unopened_links(s["id"]), stops=[f for f in c["findings"] if f["severity"] == "stop" and not f["resolved_at"]])
 
 
@@ -410,33 +398,27 @@ def do_policy(ref: str, user: Person):
     return go(f"/s/{ref}")
 
 
-# --- one history per business (full version) ---------------------------------------------------------------------------
-
-def _full_only(user: Person) -> dict:
-    if not edition.full():
-        raise HTTPException(404)
-    return user
-
+# --- one history per business ---------------------------------------------------------------------------
 
 @app.get("/businesses")
-def businesses(request: Request, user: Annotated[dict, Depends(_full_only)], find: str = ""):
+def businesses(request: Request, user: Person, find: str = ""):
     return page(request, "businesses.html", user, rows=history.every(find), find=find, tax=history.show_tax)
 
 
 @app.get("/business/{bid}")
-def business(request: Request, bid: int, user: Annotated[dict, Depends(_full_only)]):
+def business(request: Request, bid: int, user: Person):
     return page(request, "business.html", user, **history.business(bid), tax=history.show_tax)
 
 
 @app.post("/s/{ref}/business")
-def do_business(request: Request, ref: str, user: Annotated[dict, Depends(_full_only)], business_id: Annotated[int, Form()], note: Text = ""):
+def do_business(request: Request, ref: str, user: Person, business_id: Annotated[int, Form()], note: Text = ""):
     actions.same_as_business(user, ref, business_id, note)
     flash(request, "Added to this business's history.")
     return go(f"/s/{ref}")
 
 
 @app.get("/guide")
-def guide_page(request: Request, user: Annotated[dict, Depends(_full_only)], find: str = ""):
+def guide_page(request: Request, user: Person, find: str = ""):
     return page(request, "guide.html", user, g=must("select * from guide_versions order by version desc limit 1"), find=find)
 
 
@@ -586,7 +568,7 @@ def records_csv(user: Annotated[dict, role("authority", "super")]):
 @app.get("/admin")
 def admin(request: Request, user: Annotated[dict, role("super")]):
     counts = {r["sample_key"]: r["n"] for r in q("select sample_key, count(*) n from emails where sample_key is not null group by 1")}
-    return page(request, "admin.html", user, people=q("select * from users order by id"), LABELS=LABELS_FULL if edition.full() else LABELS, classes=CLASSES if edition.full() else [], stance=stance, guides=q("select g.*, u.name by from guide_versions g left join users u on u.id=g.published_by order by version desc"),
+    return page(request, "admin.html", user, people=q("select * from users order by id"), LABELS=LABELS, classes=CLASSES, stance=stance, guides=q("select g.*, u.name by from guide_versions g left join users u on u.id=g.published_by order by version desc"),
                 samples=inbox.samples(), counts=counts, address=inbox.address(), health=health(), brokers=q("select * from brokers order by name"))
 
 
@@ -685,7 +667,7 @@ def quality(request: Request, user: Annotated[dict, role("super", "authority")])
 
 @app.get("/policy-system")
 def policy_page(request: Request, user: Person):
-    return templates.TemplateResponse(request, "policy_system.html", {"policies": q("select * from policy_system.policies order by effective desc"), "rows": q("select * from policy_system.submissions order by updated_at desc limit 50"), "log": q("select * from policy_system.api_log order by id desc limit 25")})
+    return templates.TemplateResponse(request, "policy_system.html", {"policies": q("select * from policy_system_full.policies order by effective desc"), "rows": q("select * from policy_system_full.submissions order by updated_at desc limit 50"), "log": q("select * from policy_system_full.api_log order by id desc limit 25")})
 
 
 # --- background work ---------------------------------------------------------------------------------------------------
@@ -720,4 +702,8 @@ async def inbound(request: Request):
     return {"ok": True}
 
 
-app.add_middleware(edition.Middleware)  # added last, so it runs first
+@app.api_route("/full", methods=["GET", "POST"])
+@app.api_route("/full/{path:path}", methods=["GET", "POST"])
+def old_address(path: str = ""):
+    """The site used to live at /full. Links from then still work."""
+    return RedirectResponse("/" + path.lstrip("/"), 307)

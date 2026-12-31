@@ -22,7 +22,6 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.usage import UsageLimits
 
 from . import documents as docs
-from . import edition
 from .db import must, q, set_setting, setting
 from .rules import tells_of_others
 
@@ -397,13 +396,12 @@ class Analysis(BaseModel):
 JUDGE = {"code": "checked by code", "agent": "YOU judge this one", "agent_if": "optional: raise a finding with it only if the file gives a reason, otherwise leave it out"}
 
 
-def _depth() -> str:
-    return "LOW" if edition.full() else "MEDIUM"  # the fuller guide is longer, and slow answers time out
+DEPTH = "LOW"  # the guide is long, and slow answers time out
 
 
 FAIR = """
 
-How to treat our own history (this version keeps it)
+How to treat our own history
 - An old decision is not evidence about today. If the broker says a problem has since been fixed, that is news to confirm, not a contradiction.
 - A claim missing from the loss runs, or a new business name, is a question to ask. There is often an ordinary reason. State what differs and what would settle it. Never write that someone lied, hid or misrepresented anything.
 
@@ -414,15 +412,15 @@ _ACCUSES = re.compile(r"\b(decepti\w*|deceiv\w*|misrepresent\w*|fraud\w*|dishone
 
 
 def accuses(text: str) -> bool:
-    """In the full version, agents may point at a difference but not accuse a person of anything."""
-    return edition.full() and bool(_ACCUSES.search(text))
+    """Agents may point at a difference but not accuse a person of anything."""
+    return bool(_ACCUSES.search(text))
 
 
 ACCUSED = "Do not accuse anyone of deceiving us. Say what differs and what would settle it."
 
 
 def _guide_text(clauses: list[dict]) -> str:
-    return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses) + (FAIR if edition.full() else "")
+    return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses) + FAIR
 
 
 ANALYST = """You are the Analyst agent at Tarnfield Commercial Insurance. You prepare a commercial property and liability submission for an underwriter. A person makes the decision. Your job is to make that decision quick and well informed.
@@ -511,7 +509,7 @@ def analyst_agent(files: list[dict], email: str, record: dict, clauses: list[dic
     prompt = f"Structured record from the Reader agent:\n{json.dumps(record, default=str)}\n\n{documents_prompt(files, email)}"
     if earlier:
         prompt += f"\n\nYou already analysed this. The Reviewer agent challenged it. Weigh the challenge on its merits: change what is wrong, keep what is right, and submit a complete new analysis.\nYour earlier analysis:\n{json.dumps(earlier[0])}\nThe challenge:\n{earlier[1]}"
-    a: Analysis = _run("Analyst", ANALYST + _guide_text(clauses), build, [prompt, *_scans(files)], submission=submission, round=round, thinking=_depth())
+    a: Analysis = _run("Analyst", ANALYST + _guide_text(clauses), build, [prompt, *_scans(files)], submission=submission, round=round, thinking=DEPTH)
     # Code has the last word: an agent cannot recommend something the rules forbid.
     allowed = tools["rules"]()["allowed"]
     overruled = a.outcome not in allowed
@@ -563,4 +561,4 @@ def reviewer_agent(files: list[dict], email: str, record: dict, analysis: dict, 
         return out + (["A challenge needs at least one item."] if r.verdict == "challenge" and not r.challenges else [])
 
     prompt = f"Record from the Reader:\n{json.dumps(record, default=str)}\n\nFindings from the coded rules (these are facts, already shown to the underwriter):\n{json.dumps(rule_findings)}\n\nAnalysis to test:\n{json.dumps(analysis)}\n\n{documents_prompt(files, email)}"
-    return _run("Reviewer", REVIEWER + _guide_text(clauses), lambda: _checked_agent(Review, "submit_review", REVIEWER + _guide_text(clauses), problems, tries=2), [prompt, *_scans(files)], submission=submission, round=round, thinking=_depth())
+    return _run("Reviewer", REVIEWER + _guide_text(clauses), lambda: _checked_agent(Review, "submit_review", REVIEWER + _guide_text(clauses), problems, tries=2), [prompt, *_scans(files)], submission=submission, round=round, thinking=DEPTH)

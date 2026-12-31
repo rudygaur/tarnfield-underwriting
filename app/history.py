@@ -1,15 +1,13 @@
-"""One history for each business, matched by federal tax ID. Used only by the full version."""
+"""One history for each business, matched by federal tax ID."""
 import re
 
-from . import edition, policy
+from . import policy
 from .db import audit, must, one, q
 from .rules import name_key, tax_key
 
 
 def link(sid: int):
     """Called after the documents are read and after a person corrects a tax ID."""
-    if not edition.full():
-        return
     s = must("select id,insured,business_id,business_link from submissions where id=%s", [sid])
     row = one("select value from extracted_values where submission_id=%s and field='tax_id' and current order by id desc limit 1", [sid])
     tax = tax_key(row["value"]) if row else ""
@@ -41,7 +39,7 @@ _TELLS = re.compile(r"\b(our (own |internal )?(records?|files|history)|previousl
 
 def tells(sid: int, text: str) -> bool:
     """Would this message tell the broker something we know only from our own history? It may have come from another broker."""
-    known = for_rules(sid) if edition.full() else None
+    known = for_rules(sid)
     if not known:
         return False
     names = [*known["names"], *(r["broker"] for r in known["records"] if r["broker"])]
