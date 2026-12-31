@@ -6,8 +6,9 @@ import psycopg
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
+NAME = os.environ.get("TEST_DATABASE_NAME", "tarnfield_test")  # give each run its own to run several at once
 SERVER = os.environ.get("TEST_DATABASE_SERVER", "postgres://postgres@127.0.0.1:5544")
-os.environ["DATABASE_URL"] = f"{SERVER}/tarnfield_test"
+os.environ["DATABASE_URL"] = f"{SERVER}/{NAME}"
 for k in ("GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY", "RESEND_API_KEY", "POLICY_API_URL"):
     os.environ.pop(k, None)
 
@@ -15,9 +16,9 @@ for k in ("GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY", "RESEND_API_KEY", "P
 @pytest.fixture(scope="session")
 def database():
     with psycopg.connect(f"{SERVER}/postgres", autocommit=True) as c:
-        c.execute("drop database if exists tarnfield_test with (force)")
-        c.execute("create database tarnfield_test")
-    with psycopg.connect(f"{SERVER}/tarnfield_test", autocommit=True) as c:  # another project already uses this database
+        c.execute(f"drop database if exists {NAME} with (force)")
+        c.execute(f"create database {NAME}")
+    with psycopg.connect(f"{SERVER}/{NAME}", autocommit=True) as c:  # another project already uses this database
         c.execute("create table users (id serial primary key, email text); insert into users(email) values ('someone@else.example')")
     yield
     from app import db

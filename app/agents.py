@@ -21,6 +21,7 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.usage import UsageLimits
 
 from . import documents as docs
+from . import edition
 from .db import must, q, set_setting, setting
 from .rules import tells_of_others
 
@@ -59,10 +60,12 @@ def _chain(name: str) -> list[tuple[str, Any]]:
     return [(i, GoogleModel(i, provider=provider)) for i in ids]
 
 
-def _mark_busy(model_id: str, e: ModelHTTPError):
+def _mark_busy(model_id: str, e: Exception):
     """How long to leave a model alone, from what Google said."""
     now, text = datetime.now(timezone.utc), str(e).lower()
-    if e.status_code == 429 and "per day" in text:
+    if not isinstance(e, ModelHTTPError):
+        until = now + timedelta(minutes=5)  # it did not answer in time
+    elif e.status_code == 429 and "per day" in text:
         until = now + timedelta(hours=24 - (now.hour - 8) % 24)  # free daily limits reset at midnight Pacific
     else:
         until = now + timedelta(minutes={429: 1, 404: 1440}.get(e.status_code, 3))
@@ -92,17 +95,19 @@ def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], pro
         raise Paused(f"The daily limit of {DAILY_RUN_CAP} agent runs has been reached.")
     text = "\n\n".join(p if isinstance(p, str) else f"[attached file: {p.media_type}]" for p in prompt)
     last: Exception | None = None
-    busy = False
+    busy, began = False, time.monotonic()
     for lap in range(2):
         if lap:
             time.sleep(RETRY_WAIT)
         for model_id, model in _chain(name):
+            if time.monotonic() - began > 190:  # a request may run for 300 seconds: stop in time to save, and go on in the next one
+                raise last or Paused("Google's free Gemini models are slow at the moment.")
             agent = build()
             run = must("insert into agent_runs(submission_id,email_id,round,agent,model,prompt_version,prompt) values (%s,%s,%s,%s,%s,%s,%s) returning id",
                        [submission, email, round, name, model_id, PROMPT_VERSION, f"{instructions}\n\n---\n\n{text}".replace("\x00", "")])
             with capture_run_messages() as messages:
                 try:
-                    settings: Any = {"timeout": 30 if name == "Security" else 75, "google_thinking_config": {"thinking_level": thinking}} if model_id != "test" else None
+                    settings: Any = {"timeout": 30 if name == "Security" else 95, "google_thinking_config": {"thinking_level": thinking}} if model_id != "test" else None
                     result = agent.run_sync(prompt, model=model, model_settings=settings, usage_limits=UsageLimits(request_limit=9))
                     u = result.usage
                     q("update agent_runs set status='ok', steps=%s, output=%s, tokens_in=%s, tokens_out=%s, finished_at=now() where id=%s",
@@ -112,6 +117,8 @@ def _run(name: str, instructions: str, build: Callable[[], Agent[Any, Any]], pro
                     if not (isinstance(e, ModelHTTPError) and e.status_code in (404, 429, 500, 503)):
                         last = e  # a real problem with this piece of work, not only a full or missing model
                     q("update agent_runs set status='failed', error=%s, steps=%s, finished_at=now() where id=%s", [f"{type(e).__name__}: {e}"[:600], Jsonb(_steps(messages)), run["id"]])
+                    if "Timeout" in type(e).__name__:
+                        _mark_busy(model_id, e)
                     if isinstance(e, ModelHTTPError) and e.status_code in (404, 429, 500, 503):
                         _mark_busy(model_id, e)
                         busy = busy or e.status_code != 404
@@ -389,6 +396,10 @@ class Analysis(BaseModel):
 JUDGE = {"code": "checked by code", "agent": "YOU judge this one", "agent_if": "optional: raise a finding with it only if the file gives a reason, otherwise leave it out"}
 
 
+def _depth() -> str:
+    return "LOW" if edition.full() else "MEDIUM"  # the fuller guide is longer, and slow answers time out
+
+
 def _guide_text(clauses: list[dict]) -> str:
     return "\n".join(f"{c['id']} {c['title']} ({JUDGE[c['by']]}): {c['text']}" for c in clauses)
 
@@ -475,7 +486,7 @@ def analyst_agent(files: list[dict], email: str, record: dict, clauses: list[dic
     prompt = f"Structured record from the Reader agent:\n{json.dumps(record, default=str)}\n\n{documents_prompt(files, email)}"
     if earlier:
         prompt += f"\n\nYou already analysed this. The Reviewer agent challenged it. Weigh the challenge on its merits: change what is wrong, keep what is right, and submit a complete new analysis.\nYour earlier analysis:\n{json.dumps(earlier[0])}\nThe challenge:\n{earlier[1]}"
-    a: Analysis = _run("Analyst", ANALYST + _guide_text(clauses), build, [prompt, *_scans(files)], submission=submission, round=round, thinking="MEDIUM")
+    a: Analysis = _run("Analyst", ANALYST + _guide_text(clauses), build, [prompt, *_scans(files)], submission=submission, round=round, thinking=_depth())
     # Code has the last word: an agent cannot recommend something the rules forbid.
     allowed = tools["rules"]()["allowed"]
     overruled = a.outcome not in allowed
@@ -524,4 +535,4 @@ def reviewer_agent(files: list[dict], email: str, record: dict, analysis: dict, 
         return out + (["A challenge needs at least one item."] if r.verdict == "challenge" and not r.challenges else [])
 
     prompt = f"Record from the Reader:\n{json.dumps(record, default=str)}\n\nFindings from the coded rules (these are facts, already shown to the underwriter):\n{json.dumps(rule_findings)}\n\nAnalysis to test:\n{json.dumps(analysis)}\n\n{documents_prompt(files, email)}"
-    return _run("Reviewer", REVIEWER + _guide_text(clauses), lambda: _checked_agent(Review, "submit_review", REVIEWER + _guide_text(clauses), problems, tries=2), [prompt, *_scans(files)], submission=submission, round=round, thinking="MEDIUM")
+    return _run("Reviewer", REVIEWER + _guide_text(clauses), lambda: _checked_agent(Review, "submit_review", REVIEWER + _guide_text(clauses), problems, tries=2), [prompt, *_scans(files)], submission=submission, round=round, thinking=_depth())
