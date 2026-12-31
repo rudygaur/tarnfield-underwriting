@@ -202,7 +202,7 @@ def record_for(sid: int, round: int) -> dict:
         return {**{k: r[k] for k in keys}, "source": f"document {doc_no.get(r['document_id'], 0)}, page {r['page']}", "check": r["check_result"]}
     return {
         "values": {k: {"value": v["value"], "check": v["check_result"], **({"note": v["note"]} if v["note"] else {})} for k, v in values_of(sid).items()},
-        "locations": [slim(l, ("n", "address", "state", "construction", "year_built", "occupancy", "sprinklered", "building_value", "contents_value", "other_value")) for l in _table("locations", sid, round)],
+        "locations": [slim(l, ("n", "address", "state", "construction", "year_built", "occupancy", "sprinklered", "building_value", "contents_value")) | {"business_income_or_other_value": l["other_value"]} for l in _table("locations", sid, round)],
         "claims": [slim(c, ("loss_date", "line", "description", "paid", "reserved", "status")) for c in _table("claims", sid, round)],
     }
 
