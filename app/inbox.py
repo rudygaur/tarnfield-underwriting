@@ -96,7 +96,7 @@ def store(*, provider_id: str, source: str, from_addr: str, files: list[tuple[st
     mail: dict[str, Any] = {"source": source, "from_name": clean(from_name), "from_addr": clean(from_addr).lower(), "reply_to": clean(reply_to), "subject": clean(subject)[:500], "body": clean(body)[:200_000], "html": clean(html)[:400_000], "auth": auth or {},
                             "files": [{"filename": re.sub(r"[\\/\x00-\x1f]", "_", n)[:180], "content": b, "mime": docs.sniff(b, n)} for n, b in files]}
     thread = find_thread(mail["subject"])
-    signals = phishing.check_email(mail, q("select name,domain from brokers"), phishing.domain_of(thread["broker_email"]) if thread else None)
+    signals = phishing.check_email(mail, q("select name,domain from brokers"), thread["broker_email"] if thread else None)
     for f in mail["files"]:
         if not f["content"]:
             signals.append({"level": "high", "id": "file-size", "title": "Attachment too large to check", "detail": f"{f['filename']} is over {docs.MAX_FILE_BYTES // 1024 // 1024} MB or beyond the first 12 files."})

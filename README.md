@@ -93,7 +93,7 @@ The rules about who may decide, and up to what value, are checked three times: o
 
 Checks run in this order, and **anything uncertain is held**, including when the Security agent fails.
 
-1. **Sender:** SPF, DKIM and DMARC results; look-alike and disguised domains; staff or broker names on the wrong address; replies that go elsewhere; strangers using someone else's reference number.
+1. **Sender:** SPF, DKIM and DMARC results; look-alike and disguised domains; staff or broker names on the wrong address; replies that go elsewhere; strangers using someone else's reference number (on Gmail and similar, only the same address may continue a conversation).
 2. **Links:** text that hides the destination, look-alike or shortened links, bare number addresses.
 3. **Request:** passwords, sign-in, bank details, payments, macros, hidden text.
 4. **Attachments:** judged by content, not by name. Web pages, programs, archives, macros, scripts inside PDFs, Word files that load outside content and locked files are stopped.

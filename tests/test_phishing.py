@@ -44,7 +44,10 @@ def test_bad_mail_is_held(change, found):
 
 
 def test_cannot_join_another_brokers_thread():
-    assert "thread" in ids(mail(from_addr="x@gmail.com"), thread_domain="harborpine.example")
+    assert "thread" in ids(mail(from_addr="x@gmail.com"), thread_from="a@harborpine.example")
+    assert "thread" not in ids(mail(from_addr="b@harborpine.example"), thread_from="a@harborpine.example")
+    assert "thread" in ids(mail(from_addr="stranger@gmail.com"), thread_from="broker@gmail.com")  # anyone can have a Gmail address
+    assert "thread" not in ids(mail(from_addr="Broker@gmail.com"), thread_from="broker@gmail.com")
 
 
 def test_lookalikes():

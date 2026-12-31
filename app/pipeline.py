@@ -143,7 +143,7 @@ def accept(email_id: int, actor: Any = "System"):
     m = inbox.load(email_id)
     parsed = [(f, docs.parse(f["content"], f["mime"])) for f in m["files"]]
     thread = inbox.find_thread(m["subject"])
-    joins = thread and phishing.base(phishing.domain_of(thread["broker_email"])) == phishing.base(phishing.domain_of(m["from_addr"])) and thread["status"] not in ("quoted", "declined", "closed")
+    joins = thread and phishing.same_sender(thread["broker_email"], m["from_addr"]) and thread["status"] not in ("quoted", "declined", "closed")
     guide = must("select max(version) v from guide_versions")["v"]
     with tx() as c:
         if thread and joins:
@@ -221,7 +221,7 @@ def similar(sid: int) -> list[dict]:
             why, sure = "same address, different name", False
         else:
             continue
-        s["other_broker"] = phishing.base(phishing.domain_of(s["broker_email"])) != phishing.base(phishing.domain_of(me["broker_email"]))
+        s["other_broker"] = not phishing.same_sender(s["broker_email"], me["broker_email"])
         s["outcome"] = {"quoted": "approved to quote", "declined": "declined"}.get(s["status"])
         out.append({**s, "why": why, "sure": sure, "relation": relate(me, s)})
     return out

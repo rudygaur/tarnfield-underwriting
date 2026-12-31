@@ -27,6 +27,12 @@ def base(domain: str) -> str:
     return ".".join(domain.split(".")[-2:])
 
 
+def same_sender(a: str, b: str) -> bool:
+    """The same company, going by the domain. On a shared mail service such as Gmail only the same address counts."""
+    da, db = base(domain_of(a)), base(domain_of(b))
+    return da == db and (da not in PERSONAL or a.strip(" <>").lower() == b.strip(" <>").lower())
+
+
 def _distance(a: str, b: str) -> int:
     prev = list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
@@ -83,7 +89,7 @@ def _result(auth: dict, key: str) -> str:
     return str(v or "").lower()
 
 
-def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) -> list[dict]:
+def check_email(m: dict, brokers: list[dict], thread_from: str | None = None) -> list[dict]:
     """m: from_name, from_addr, reply_to, subject, body, html, auth, source, files[{filename,mime,content}]"""
     out: list[dict] = []
 
@@ -125,8 +131,8 @@ def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) 
         reply = domain_of(m["reply_to"]) if m.get("reply_to") else ""
         if reply and base(reply) != base(domain):
             add("high", "reply-to", "Replies go somewhere else", f"Replies would go to {m['reply_to']}, not {domain}.")
-        if thread_domain and base(thread_domain) != base(domain):
-            add("critical", "thread", "Joins someone else's conversation", f"Uses the reference of a submission from {thread_domain}, but comes from {domain}.")
+        if thread_from and not same_sender(thread_from, m["from_addr"]):
+            add("critical", "thread", "Joins someone else's conversation", f"Uses the reference of a submission from {domain_of(thread_from)}, but comes from {m['from_addr']}.")
 
     # 3. Where do its links go?
     word = {id(f): word_risks(f["content"]) for f in m["files"] if f["mime"] == DOCX and f["content"]}

@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime
 
 from .guide import money
+from .phishing import same_sender
 
 OUTCOMES = ["quote", "refer", "ask_broker", "decline"]
 NOT_QUOTE = ["refer", "ask_broker", "decline"]
@@ -147,7 +148,7 @@ SAME_REQUEST_DAYS = 90
 
 def relate(me: dict, other: dict) -> str:
     """How another submission for the same business relates to this one. Each has status, effective and broker_email."""
-    same_broker = me["broker_email"].rsplit("@", 1)[-1].lower() == other["broker_email"].rsplit("@", 1)[-1].lower()
+    same_broker = same_sender(me["broker_email"], other["broker_email"])
     a, b = me["effective"], other["effective"]
     same_dates = not (a and b) or abs((a - b).days) <= SAME_REQUEST_DAYS  # an unknown date is treated as the same, so a person looks
     if other["status"] == "closed":
