@@ -11,7 +11,7 @@
 <h2>{{ title }} <span class="n">{{ rows|length }}</span></h2>{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
 {% if rows %}
 <div class="scroll"><table class="list">
-<thead><tr><th>Business</th><th>Broker</th><th class="num">Insured value</th><th>Agents recommend</th><th>Open points</th><th>Where it is</th><th>Needed by</th></tr></thead>
+<thead><tr><th>Business</th><th>Broker</th><th class="num">Insured value</th><th>Agents recommend</th><th>Open points</th><th>Where it is</th><th>Needed by</th><th>Cover starts</th></tr></thead>
 <tbody>{% for s in rows %}
 <tr><td><a href="/s/{{ s.ref }}">{{ 'New submission' if s.insured == 'Reading…' else s.insured }}</a><small>{{ s.ref }}{% if s.state %} · {{ s.state }}{% endif %} · {{ s.received_at|ago }}</small></td>
 <td>{{ s.broker_name or s.broker_email }}</td>
@@ -19,7 +19,8 @@
 <td>{% if s.recommended and s.status != 'preparing' %}<span class="tag {{ s.recommended }}">{{ OUTCOME[s.recommended] }}</span>{% else %}–{% endif %}</td>
 <td>{% if s.status == 'preparing' %}–{% elif s.stops or s.checks %}{% if s.stops %}<b class="stop">{{ s.stops }} to settle</b>{% endif %}{% if s.stops and s.checks %}, {% endif %}{% if s.checks %}{{ s.checks }} to check{% endif %}{% else %}None{% endif %}</td>
 <td>{% if s.status == 'preparing' %}<span class="working">{{ STAGE[s.stage] }}</span>{% else %}{{ STATUS[s.status] }}{% if s.owner and s.status == 'underwriter' %}<small>{{ s.owner }}</small>{% endif %}{% if s.stage == 'failed' %}<small class="stop">Agents stopped early</small>{% endif %}{% endif %}</td>
-<td>{{ s.need_by or '–' }}</td></tr>
+<td class="day">{{ s.need_by or '–' }}</td>
+<td class="day">{{ s.effective or '–' }}{% if s.effective and s.starts_in <= 14 and s.status not in ('quoted', 'declined', 'closed') %}<small class="stop">{{ 'Date has passed' if s.starts_in < 0 else 'Today' if s.starts_in == 0 else 'In ' ~ s.starts_in ~ (' day' if s.starts_in == 1 else ' days') }}</small>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div>
 {% else %}<p class="empty">Nothing here.{% if loop.first and user.role == 'assistant' and address %} Send an email with documents to <b>{{ address }}</b>, or <a href="/new">add files by hand</a>.{% elif loop.first and user.role == 'super' %} <a href="/admin">Load the samples</a> to begin.{% endif %}</p>{% endif %}
 </section>

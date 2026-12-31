@@ -94,6 +94,12 @@ create table if not exists submissions (
   sample_key text
 );
 
+alter table submissions add column if not exists effective date;         -- when the cover should start
+alter table submissions add column if not exists closed_reason text;     -- set when another broker's submission was chosen
+alter table submissions drop constraint if exists submissions_status_check;
+alter table submissions add constraint submissions_status_check
+  check (status in ('preparing','assistant','waiting_broker','underwriter','referred','quoted','declined','closed'));
+
 create table if not exists documents (
   id serial primary key,
   email_id int not null references emails(id),

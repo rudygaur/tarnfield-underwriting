@@ -12,7 +12,7 @@ from . import agents, inbox, phishing, policy
 from . import documents as docs
 from .db import audit, must, one, q, set_setting, setting, tx
 from .guide import money
-from .rules import address_key, allowed_outcomes, check_rules, incurred, name_key, schedule_total, total_value
+from .rules import address_key, allowed_outcomes, check_rules, incurred, name_key, relate, schedule_total, tax_key, tells_of_others, total_value
 
 LEASE = "4 minutes 50 seconds"  # just under the longest a request may run
 MAX_ATTEMPTS = 3
@@ -24,6 +24,7 @@ AGENT_STAGES = ("read", "analyse", "review")
 def tick() -> dict:
     """Do at most one piece of work. Every open page calls this, and so does the inbox webhook."""
     note = _sync_if_due()
+    _apply_new_checks()
     if not agents.ready():
         return {"did": None, "note": "The agents are waiting for a Gemini key. New mail stays unread until it is added."}
     paused = setting("paused")
@@ -41,6 +42,26 @@ def tick() -> dict:
         stage = {"read": read, "analyse": analyse, "review": review}[sub["stage"]]
         return {"did": _guarded(lambda: stage(sub["id"]), "submissions", sub), "note": note}
     return {"did": None, "note": note}
+
+
+CHECKS = "2026-12-31 pairs"  # change this when the coded rules change, so that open submissions are checked again
+
+
+def _apply_new_checks():
+    """Runs once after an update: open submissions get the new coded checks without using any agent."""
+    if not one("""insert into settings(key,value) values ('checks',%s) on conflict (key) do update set value=excluded.value, updated_at=now()
+        where settings.value is distinct from excluded.value returning key""", [Jsonb(CHECKS)]):
+        return
+    for s in q("select id,status from submissions where effective is null"):
+        v = one("select value from extracted_values where submission_id=%s and field='effective_date' and current", [s["id"]])
+        q("update submissions set effective=%s where id=%s", [_date(v and v["value"]), s["id"]])
+    for s in q("select id from submissions where status = any(%s) and stage='done' order by id", [list(OPEN)]):
+        recheck(s["id"])
+        draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
+        others = [o for o in similar(s["id"]) if o["other_broker"]]
+        if draft and tells_of_others(f"{draft['draft_subject']}\n{draft['draft_body']}", others):  # written before this rule existed: write it again
+            q("update submissions set stage='analyse', status='preparing' where id=%s and status='assistant'", [s["id"]])
+            audit("System", "Asked the agents to run again", submission=s["id"], detail={"why": "The drafted request mentioned another broker's submission"})
 
 
 def _sync_if_due() -> str:
@@ -115,7 +136,7 @@ def accept(email_id: int, actor: Any = "System"):
     m = inbox.load(email_id)
     parsed = [(f, docs.parse(f["content"], f["mime"])) for f in m["files"]]
     thread = inbox.find_thread(m["subject"])
-    joins = thread and phishing.base(phishing.domain_of(thread["broker_email"])) == phishing.base(phishing.domain_of(m["from_addr"])) and thread["status"] not in ("quoted", "declined")
+    joins = thread and phishing.base(phishing.domain_of(thread["broker_email"])) == phishing.base(phishing.domain_of(m["from_addr"])) and thread["status"] not in ("quoted", "declined", "closed")
     guide = must("select max(version) v from guide_versions")["v"]
     with tx() as c:
         if thread and joins:
@@ -167,16 +188,58 @@ def values_of(sid: int) -> dict[str, dict]:
     return {v["field"]: v for v in q("select * from extracted_values where submission_id=%s and current order by id", [sid])}
 
 
+UNNAMED = ("Reading…", "Name not found")
+
+
 def similar(sid: int) -> list[dict]:
-    me = must("select * from submissions where id=%s", [sid])
-    mine = {address_key(l["address"]) for l in q("select address from locations where submission_id=%s", [sid]) if l["address"]}
+    """Every other submission for the same business: matched by tax ID first, then name, then address."""
+    subs = {s["id"]: s for s in q("""select s.id,s.ref,s.insured,s.broker_name,s.broker_email,s.status,s.stage,s.round,s.received_at,s.effective,s.tiv,
+        (select value from extracted_values v where v.submission_id=s.id and v.field='tax_id' and v.current order by v.id desc limit 1) tax_id, d.outcome, d.reason
+        from submissions s left join lateral (select outcome,reason from decisions where submission_id=s.id order by id desc limit 1) d on true order by s.id""")}
+    places: dict[int, set[str]] = {}
+    for l in q("select l.submission_id, l.address from locations l join submissions s on s.id=l.submission_id and s.round=l.round where l.address is not null"):
+        places.setdefault(l["submission_id"], set()).add(address_key(l["address"]))
+    me = subs.pop(sid)
     out = []
-    for s in q("select id,ref,insured,broker_name,broker_email,status,received_at from submissions where id<>%s and insured<>'Reading…'", [sid]):
-        same_name = name_key(s["insured"]) == name_key(me["insured"]) != ""
-        theirs = {address_key(l["address"]) for l in q("select address from locations where submission_id=%s", [s["id"]]) if l["address"]}
-        if same_name or mine & theirs:
-            out.append({**s, "received_at": str(s["received_at"])[:10], "why": "same name" if same_name else "same address"})
+    for s in subs.values():
+        if s["insured"] == UNNAMED[0]:
+            continue
+        a, b = tax_key(me["tax_id"]), tax_key(s["tax_id"])
+        same_name = me["insured"] not in UNNAMED and name_key(s["insured"]) == name_key(me["insured"]) != ""
+        if a and a == b:
+            why, sure = "same tax ID", True
+        elif same_name:
+            why, sure = ("same name, but a different tax ID", False) if a and b else ("same name", True)
+        elif places.get(sid, set()) & places.get(s["id"], set()) - {""}:
+            why, sure = "same address, different name", False
+        else:
+            continue
+        s["other_broker"] = phishing.base(phishing.domain_of(s["broker_email"])) != phishing.base(phishing.domain_of(me["broker_email"]))
+        s["outcome"] = {"quoted": "approved to quote", "declined": "declined"}.get(s["status"])
+        out.append({**s, "why": why, "sure": sure, "relation": relate(me, s)})
     return out
+
+
+OPEN = ("assistant", "waiting_broker", "underwriter", "referred")
+
+
+def recheck_linked(sid: int):
+    """A new or corrected submission can change what is true about others: pause them too, or lift a pause that no longer applies."""
+    ref = must("select ref from submissions where id=%s", [sid])["ref"]
+    ids = {s["id"] for s in similar(sid) if s["status"] in OPEN}
+    ids |= {r["submission_id"] for r in q("""select f.submission_id from findings f join submissions s on s.id=f.submission_id and s.round=f.round
+        where f.source='rule' and f.kind in ('duplicate','history') and f.resolved_at is null and f.title like %s and s.status = any(%s)""", [f"% {ref}", list(OPEN)])}
+    for i in ids - {sid}:
+        recheck(i)
+
+
+def unopened_links(sid: int) -> list[str]:
+    """File-sharing links in the emails, unless files arrived in a later message."""
+    services: list[str] = []
+    for m in q("select e.id, e.body, e.html, exists(select 1 from documents d where d.email_id=e.id) files from emails e where e.submission_id=%s order by e.id", [sid]):
+        found = phishing.shared_files(m["body"], m["html"])
+        services = found or ([] if m["files"] else services)
+    return services
 
 
 def rules_for(sid: int) -> tuple[list[dict], list[str], dict]:
@@ -188,7 +251,7 @@ def rules_for(sid: int) -> tuple[list[dict], list[str], dict]:
     top = must("select max(tiv_limit) m from users where role='underwriter' and active")["m"]
     text = case_email(sid) + "\n" + "\n".join(p["text"] for f in files for p in f["pages"])
     found = check_rules(values, locs, claims, {f["kind"] for f in files}, s["received_at"].date(), guide["rules"], top, text,
-                        [d for d in similar(sid) if d["id"] < sid], [f["filename"] for f in files if f["readable"] == "none"])
+                        similar(sid), [f["filename"] for f in files if f["readable"] == "none"], unopened_links(sid))
     return found, allowed_outcomes(found), {"total_insured_value": total_value(values, locs), "schedule_total": schedule_total(locs), "claims": len(claims), "claims_cost": incurred(claims)}
 
 
@@ -257,10 +320,11 @@ def read(sid: int):
             if k.document in ids:
                 q("update documents set kind=%s where id=%s", [k.kind, ids[k.document]], c)
         got = {r["field"]: r["value"] for r in q("select field,value from extracted_values where submission_id=%s and current", [sid], c)}
-        q("update submissions set insured=%s, state=%s, need_by=%s, stage='analyse' where id=%s", [got.get("insured_name") or "Name not found", got.get("state"), _date(got.get("need_by")), sid], c)
+        q("update submissions set insured=%s, state=%s, need_by=%s, effective=%s, stage='analyse' where id=%s", [got.get("insured_name") or UNNAMED[1], got.get("state"), _date(got.get("need_by")), _date(got.get("effective_date")), sid], c)
         checks = q("select check_result, count(*) n from extracted_values where submission_id=%s and current group by 1", [sid], c)
         audit("Reader agent", "Documents read", submission=sid, detail={r["check_result"]: r["n"] for r in checks} | {"locations": len(d.locations), "claims": len(d.claims)}, c=c)
     recheck(sid)
+    recheck_linked(sid)
 
 
 def _date(s) -> date | None:
@@ -275,7 +339,7 @@ def _analyse(sid: int, earlier: tuple[dict, str] | None = None) -> agents.Analys
     found, allowed, totals = rules_for(sid)
     files, email = case_files(sid, content=True), case_email(sid)
     clauses = must("select clauses from guide_versions where version=%s", [s["guide_version"]])["clauses"]
-    tools = {"rules": lambda: {"findings": found, "allowed": allowed, "totals": totals}, "policies": policy.look_up, "similar": lambda: [{k: v for k, v in x.items() if k != "id"} for x in similar(sid)] or "None found."}
+    tools = {"rules": lambda: {"findings": found, "allowed": allowed, "totals": totals}, "policies": policy.look_up, "similar": lambda: [{k: str(v) if hasattr(v, "isoformat") else v for k, v in x.items() if k not in ("id", "stage", "round", "tax_id")} for x in similar(sid)] or "None found."}
     a, overruled = agents.analyst_agent(files, email, record_for(sid, s["round"]), clauses, tools, sid, s["round"], earlier)
     ids = {f["n"]: f["id"] for f in files}
 

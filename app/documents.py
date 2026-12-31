@@ -6,7 +6,9 @@ import io
 import re
 import threading
 import unicodedata
+import zipfile
 from datetime import date, datetime
+from xml.etree import ElementTree
 
 import openpyxl
 import pypdfium2 as pdfium
@@ -14,6 +16,7 @@ import pypdfium2.raw as raw
 from openpyxl.utils import get_column_letter
 
 PDF, XLSX, CSV, TEXT = "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/plain"
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 _pdf_lock = threading.Lock()  # the PDF library is not safe to use from two threads at once
 
@@ -26,7 +29,7 @@ def sniff(b: bytes, filename: str) -> str:
     if b[:4] == b"PK\x03\x04":
         if b"xl/workbook.xml" in b:
             return XLSX
-        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if b"word/document.xml" in b else "application/zip"
+        return DOCX if b"word/document.xml" in b else "application/zip"
     for magic, mime in ((b"\x89PNG", "image/png"), (b"\xff\xd8", "image/jpeg"), (b"GIF8", "image/gif"), (b"MZ", "application/x-msdownload")):
         if b.startswith(magic):
             return mime
@@ -123,6 +126,14 @@ def parse(b: bytes, mime: str) -> dict:
         elif mime == CSV:
             rows = ((i, r) for i, r in enumerate(csv.reader(io.StringIO(b.decode("utf-8", "replace"))), 1) if i <= 500)
             pages.append(_sheet(1, "Sheet", rows))
+        elif mime == DOCX:
+            text, hidden, pictures = _word(b)
+            flags += [{"type": "hidden_text", "page": 1, "quote": h[:600], "note": "Text too small, too pale or marked as hidden, so a person would not see it"} for h in hidden]
+            if pictures and len(text) < 40:
+                readable = "none"  # a scan pasted into Word: ask for the original
+                flags.append({"type": "unreadable", "page": 1, "quote": "", "note": "The Word file holds only pictures"})
+            else:
+                pages.append({"page": 1, "label": "Document", "text": text + (f"\n\n[{pictures} picture(s) in this file were not read]" if pictures else "")})
         elif mime == TEXT:
             pages.append({"page": 1, "label": "Text", "text": b.decode("utf-8", "replace")[:100_000]})
         elif mime in ("image/png", "image/jpeg"):
@@ -138,6 +149,124 @@ def parse(b: bytes, mime: str) -> dict:
             flags.append({"type": "instructions", "page": p["page"], "quote": h, "note": "Text addressed to software, not to an underwriter"})
     return {"readable": readable, "pages": pages, "flags": flags}
 
+
+# --- Word files ----------------------------------------------------------------------------------------------------------
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _open_word(b: bytes) -> zipfile.ZipFile:
+    z = zipfile.ZipFile(io.BytesIO(b))
+    if sum(i.file_size for i in z.infolist()) > 60 * 1024 * 1024:
+        raise ValueError("Too large when unpacked")
+    return z
+
+
+def _xml(z: zipfile.ZipFile, name: str) -> ElementTree.Element:
+    data = z.read(name)
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data or data[:2] in (b"\xff\xfe", b"\xfe\xff"):  # never in a real Word file, and a known way to attack a reader
+        raise ValueError("Unexpected definitions in the file")
+    return ElementTree.fromstring(data)
+
+
+def word_risks(b: bytes) -> tuple[list[str], list[str]]:
+    """-> (reasons not to trust the file, web addresses it links to). Looks at the parts of the file without running anything."""
+    risks, links = [], []
+    try:
+        z = _open_word(b)
+        for name in z.namelist():
+            low = name.lower()
+            if "vbaproject" in low:
+                risks.append("macros")
+            elif "activex" in low or ("embeddings/" in low and not low.endswith((".xlsx", "/"))):
+                risks.append("an embedded program or file")
+            elif low.endswith(".rels"):
+                for r in _xml(z, name):
+                    if r.get("TargetMode") == "External":
+                        (links if r.get("Type", "").endswith("/hyperlink") else risks).append(r.get("Target", "") if r.get("Type", "").endswith("/hyperlink") else "content loaded from another address")
+        if re.search(r"\bDDE(AUTO)?\b", " ".join("".join(x.itertext()) for x in _xml(z, "word/document.xml").iter(f"{_W}instrText"))):
+            risks.append("a command that starts another program")
+    except Exception as e:
+        risks.append(f"parts that could not be checked ({type(e).__name__})")
+    return sorted(set(risks)), links[:40]
+
+
+def _word(b: bytes) -> tuple[str, list[str], int]:
+    """-> (text with one line per paragraph or table row, hidden passages, number of pictures)"""
+    z = _open_word(b)
+    names = z.namelist()
+
+    def val(el, tag) -> str | None:
+        x = el.find(f"{_W}{tag}") if el is not None else None
+        return None if x is None else x.get(f"{_W}val", "true")
+
+    def shaded(props) -> bool:
+        x = props.find(f"{_W}shd") if props is not None else None
+        return x is not None and (x.get(f"{_W}fill") or "auto").lower() not in ("auto", "ffffff")
+
+    def unseen(props, dark: bool) -> bool:
+        if props is None:
+            return False
+        size, colour = val(props, "sz"), (val(props, "color") or "").lower()
+        return (val(props, "vanish") or "false") not in ("false", "0") or (size or "99").isdigit() and int(size or 99) < 10 or colour in ("ffffff", "fefefe", "fdfdfd") and not dark and not shaded(props)
+
+    styles = {s.get(f"{_W}styleId"): s.find(f"{_W}rPr") for s in _xml(z, "word/styles.xml").iter(f"{_W}style")} if "word/styles.xml" in names else {}
+    hidden: list[str] = []
+
+    def words(el, dark: bool, style=None) -> list[tuple[str, bool]]:
+        out = []
+        for x in el:
+            tag = x.tag.rsplit("}", 1)[-1]
+            if tag == "r":
+                props = x.find(f"{_W}rPr")
+                gone = unseen(props, dark) or unseen(styles.get(val(props, "rStyle")), dark) or unseen(style, dark)
+                for t in x:
+                    kind = t.tag.rsplit("}", 1)[-1]
+                    if kind == "t":
+                        out.append((t.text or "", gone))
+                    elif kind in ("tab", "br", "cr"):
+                        out.append((" " if kind == "tab" else "\n", gone))
+                    elif kind in ("drawing", "pict", "AlternateContent"):
+                        out += words(t, dark)
+            elif tag == "p":  # a paragraph inside a text box
+                out += [*words(x, dark), ("\n", False)]
+            elif tag not in ("del", "moveFrom", "Fallback", "pPr", "rPr"):
+                out += words(x, dark, style)
+        return out
+
+    def paragraph(p, dark: bool) -> str:
+        props = p.find(f"{_W}pPr")
+        run = ""
+        parts = words(p, dark or shaded(props), styles.get(val(props, "pStyle")))
+        for text, gone in [*parts, ("", False)]:
+            if gone:
+                run += text
+            elif run and (text.strip() or not text):
+                hidden.extend([run.strip()] if run.strip() else [])
+                run = ""
+        return "".join(t for t, _ in parts).strip()
+
+    def lines(el, dark: bool = False) -> list[str]:
+        out = []
+        for x in el:
+            tag = x.tag.rsplit("}", 1)[-1]
+            if tag == "p":
+                out.append(paragraph(x, dark))
+            elif tag == "tbl":
+                look = val(x.find(f"{_W}tblPr"), "tblStyle")
+                for row in x.iter(f"{_W}tr"):
+                    cells = [" ".join(t for t in lines(c, dark or shaded(c.find(f"{_W}tcPr")) or look not in (None, "TableGrid", "TableNormal")) if t) for c in row.findall(f"{_W}tc")]
+                    out.append(" | ".join(cells))
+            elif tag not in ("sectPr", "tcPr", "del", "moveFrom"):
+                out += lines(x, dark)
+        return out
+
+    body = [n for n in names if re.fullmatch(r"word/(header\d*|footer\d*|footnotes|endnotes|comments)\.xml", n)]
+    text = [t for n in ["word/document.xml", *sorted(body)] for t in lines(_xml(z, n))]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(text)).strip()[:100_000], hidden, sum(n.startswith("word/media/") for n in names)
+
+
+# --- spreadsheets ----------------------------------------------------------------------------------------------------------
 
 def _cell(v) -> str:
     if v is None:

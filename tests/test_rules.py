@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.guide import RULES
-from app.rules import address_key, allowed_outcomes, check_rules, name_key, num, total_value
+from app.rules import address_key, allowed_outcomes, check_rules, name_key, num, relate, tells_of_others, total_value
 
 LOC = {"address": "1 Main St", "state": "OH", "construction": "Masonry", "year_built": 1999, "occupancy": "Office", "sprinklered": True, "building_value": 5e6, "contents_value": 3e6, "other_value": 0}
 VALUES = {"insured_name": "A", "operations": "Metal parts", "revenue": "20000000", "subcontracted_cost": "0", "signed_by": "B", "state": "OH", "application_tiv": "8000000", "gl_occurrence_limit": "1000000", "loss_run_valuation_date": "2026-12-01", "loss_run_years": "2022-2026"}
@@ -56,7 +56,7 @@ def test_frame_old_and_duplicate():
     assert "frame" in titles(run(locs=[{**LOC, "construction": "Frame", "sprinklered": False}]))
     assert "Older building" in titles(run(locs=[{**LOC, "year_built": 1948}]))
     assert "Older building" not in titles(run(locs=[{**LOC, "year_built": 1948}], other_text="Roof replaced 2019"))
-    assert "Same business" in titles(run(duplicates=[{"ref": "TCI-1", "insured": "A", "broker_name": "B", "broker_email": ""}]))
+    assert "Same business" in titles(run(related=[{"ref": "TCI-1", "insured": "A", "broker_name": "B", "broker_email": ""}]))
 
 
 def test_helpers():
@@ -64,3 +64,27 @@ def test_helpers():
     assert name_key("Larkfield Precision Components, Inc.") == name_key("LARKFIELD PRECISION COMPONENTS")
     assert address_key("1180 Foundry Road, Dayton") == address_key("1180 Foundry Rd Dayton")
     assert total_value({"total_insured_value": "5"}, [LOC]) == 5
+
+
+def test_a_returning_business_is_not_a_duplicate():
+    def other(status="assistant", broker="x@other.example", start=date(2027, 2, 1)):
+        return {"status": status, "broker_email": broker, "effective": start}
+    me = other(broker="a@mine.example")
+    assert relate(me, other()) == relate(me, other(start=None)) == "duplicate"
+    assert relate(me, other("declined", start=date(2027, 2, 15))) == "decided"
+    assert relate(me, other("declined", start=date(2026, 3, 1))) == "returning"
+    assert relate(me, other(broker="b@mine.example", start=date(2027, 9, 1))) == "open_request"
+    assert relate(me, other("closed")) == "closed"
+    seen = run(related=[{"ref": "TCI-1", "insured": "A", "broker_name": "B", "broker_email": "", "relation": "returning", "outcome": "declined", "reason": "Too many claims"}])
+    assert "Too many claims" in seen[0]["detail"] and "quote" in allowed_outcomes(seen)
+
+
+def test_brokers_never_learn_about_each_other():
+    others = [{"ref": "TCI-1001", "broker_name": "Joanna Feld", "broker_email": "j@harborpine.example"}]
+    assert tells_of_others("We have received competing submissions for this risk.", [])
+    assert tells_of_others("Joanna Feld sent this too.", others)
+    assert not tells_of_others("Please send a letter signed by the business naming you as its broker.", others)
+
+
+def test_shared_links_are_a_gap():
+    assert "shared by link" in titles(run(shared=["Google Drive"]))

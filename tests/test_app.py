@@ -349,3 +349,95 @@ def test_super_user_adds_people_and_roles_hold(world):
     sam.post("/admin/person", data={"id": t["id"], "name": t["name"], "title": t["title"], "limit": "10000000", "active": "1", "password": "taken-over-login"})
     assert person("Tom")["password_hash"] == t["password_hash"]
     q("delete from login_failures")
+
+
+def open_points(sid):
+    return [f["title"] for f in q("select f.title from findings f join submissions s on s.id=f.submission_id and s.round=f.round where s.id=%s and f.severity='stop' and f.resolved_at is null", [sid])]
+
+
+def test_two_brokers_pause_each_other_until_a_person_chooses(world):
+    load("01-clean-manufacturer")
+    first, maya, tom = sub("01-clean-manufacturer"), person("Maya"), person("Tom")
+    actions.hand_over(maya, first["ref"], tom["id"], "")
+    load("07-duplicate")
+    second = sub("07-duplicate")
+    assert open_points(first["id"]) == [f"Same business as {second['ref']}"] and f"Same business as {first['ref']}" in open_points(second["id"])
+    with pytest.raises(NotAllowed):
+        actions.decide(tom, first["ref"], "quote", REASON)  # paused, although it was clean when it was passed on
+    f = must("select id from findings where submission_id=%s and severity='stop'", [first["id"]])
+    with pytest.raises(NotAllowed):
+        actions.settle(tom, first["ref"], f["id"], "Looks fine to me")  # this would leave both open
+    with pytest.raises(NotAllowed):
+        actions.choose_broker(maya, second["ref"], first["ref"], second["ref"], "They sent a letter")  # the other one is on Tom's desk
+    with pytest.raises(NotAllowed):
+        actions.choose_broker(person("Sam"), first["ref"], second["ref"], first["ref"], "They sent a letter")
+    actions.choose_broker(tom, first["ref"], second["ref"], first["ref"], "Signed letter names Harbor & Pine")
+    assert sub("07-duplicate")["status"] == "closed" and not open_points(first["id"])
+    actions.reopen(maya, second["ref"], "The letter was withdrawn")
+    assert open_points(first["id"]) == [f"Same business as {second['ref']}"]
+    actions.choose_broker(tom, first["ref"], second["ref"], first["ref"], "New signed letter names Harbor & Pine")
+    actions.decide(tom, first["ref"], "quote", REASON)
+    assert sub("01-clean-manufacturer")["status"] == "quoted"
+    with pytest.raises(NotAllowed):
+        actions.ask_broker(maya, sub("07-duplicate")["ref"], "Hi", "Hello, please send five years of loss runs.")  # closed
+
+
+def test_the_other_broker_can_be_chosen_and_is_never_named(world):
+    load("01-clean-manufacturer", "07-duplicate")
+    first, second, maya = sub("01-clean-manufacturer"), sub("07-duplicate"), person("Maya")
+    with pytest.raises(NotAllowed):
+        actions.ask_broker(maya, second["ref"], "Letter please", "Hello, Joanna Feld has sent us this business as well. Please explain.")
+    actions.choose_broker(maya, first["ref"], second["ref"], second["ref"], "Signed letter names Northgate")
+    assert (sub("01-clean-manufacturer")["status"], sub("07-duplicate")["status"]) == ("closed", "assistant")
+    actions.rerun(maya, second["ref"])
+    run_all()
+    assert recommended(second["id"]) == "quote"
+
+
+def test_a_business_that_comes_back_is_history(world):
+    load("01-clean-manufacturer")
+    old = sub("01-clean-manufacturer")
+    actions.hand_over(person("Maya"), old["ref"], person("Tom")["id"], "")
+    actions.decide(person("Tom"), old["ref"], "decline", "Declined for this test, long ago.")
+    q("update submissions set effective='2026-02-01' where id=%s", [old["id"]])
+    load("07-duplicate")
+    new = sub("07-duplicate")
+    found = must("select * from findings where submission_id=%s and kind='history'", [new["id"]])
+    assert found["severity"] == "note" and "long ago" in found["detail"] and not open_points(new["id"]) and recommended(new["id"]) == "quote"
+
+
+def test_files_shared_by_link_can_be_added_by_hand(world):
+    load("13-word-and-shared-link")
+    s, maya = sub("13-word-and-shared-link"), person("Maya")
+    assert "Files shared by link, not received yet" in open_points(s["id"]) and str(s["effective"]) == "2027-02-08"
+    actions.add_files(maya, s["ref"], [("loss_runs.pdf", (inbox.SAMPLES / "01-clean-manufacturer/loss_runs.pdf").read_bytes())], "")
+    run_all()
+    now = sub("13-word-and-shared-link")
+    assert (now["id"], now["round"], recommended(s["id"])) == (s["id"], 2, "quote") and not open_points(s["id"])
+
+
+def test_open_submissions_get_new_checks_after_an_update(world):
+    load("01-clean-manufacturer", "07-duplicate")
+    first, second = sub("01-clean-manufacturer"), sub("07-duplicate")
+    q("delete from findings where submission_id=%s", [first["id"]])
+    q("update submissions set effective=null")
+    q("insert into broker_requests(submission_id,round,draft_subject,draft_body) values (%s,1,'Hello','We have received competing submissions for this risk.')", [second["id"]])
+    q("delete from settings where key='checks'")
+    run_all()
+    assert open_points(first["id"]) and str(sub("01-clean-manufacturer")["effective"]) == "2027-02-01"
+    assert not q("select 1 from broker_requests where submission_id=%s and status='draft' and draft_body like '%%competing%%'", [second["id"]])
+
+
+def test_choosing_through_the_browser(world):
+    load("01-clean-manufacturer", "07-duplicate", "13-word-and-shared-link")
+    first, second, word = sub("01-clean-manufacturer"), sub("07-duplicate"), sub("13-word-and-shared-link")
+    c = signed_in("Maya")
+    assert "Cover starts" in c.get("/work").text
+    assert "Which one do we work with?" in c.get(f"/s/{first['ref']}").text
+    r = c.post(f"/s/{first['ref']}/choose", data={"other": second["ref"], "keep": first["ref"], "note": "Signed letter names Harbor & Pine"})
+    assert r.status_code == 303 and "Open it again" in c.get(f"/s/{second['ref']}").text
+    assert "Shared on Google Drive" in c.get(f"/s/{word['ref']}").text
+    doc = must("select id from documents where submission_id=%s and filename='application.docx'", [word["id"]])["id"]
+    assert "<mark>FEIN | 00-4417283</mark>" in c.get(f"/doc/{doc}", params={"quote": "FEIN | 00-4417283"}).text
+    r = c.post(f"/s/{word['ref']}/files", files={"files": ("notes.txt", b"Five years, no claims.")})
+    assert r.status_code == 303 and must("select count(*) n from emails where subject like %s", [f"[{word['ref']}]%"])["n"] == 1

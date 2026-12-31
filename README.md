@@ -23,8 +23,10 @@ Tarnfield Commercial Insurance, its people, its brokers and every submission her
 1. The samples are normally loaded already. If the list is empty, sign in as **Sam Whitlock** (super user) and load them under **Admin**. They go through the real agents, so give them a few minutes. Keep a page open: the work runs while someone is signed in.
 2. Sign in as **Maya Okafor** (underwriting assistant). Open **Coppergate Properties**: the application and the schedule disagree by $3.7 million, and a request to the broker is drafted. Select any source to see it marked in the document.
 3. Open **Held email** to see two phishing emails that no agent was allowed to open.
-4. Pass **Larkfield Precision Components** to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Sign in as each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
-5. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
+4. Two brokers sent **Larkfield Precision Components**, so both files are paused. Open one, compare them side by side and choose which broker to work with. The other file is closed but stays on record.
+5. Open **Marlowe Tile Supply**: the application is a Word file, and the claims history was only shared as a Google Drive link. The agents say so instead of opening the link.
+6. Pass the **Larkfield** file you kept to **Tom Reyes** and **Delmont Cold Storage** to **Elena Marsh**. Sign in as each of them and decide. Elena cannot approve Delmont, because $40.3 million is above her limit, so she refers it to **Victor Hale**.
+7. Look at the **Policy system** (a separate page), then **Insights**, **Records** and **Agent tests** as Victor.
 
 ## How it works
 
@@ -60,7 +62,9 @@ Adding up values, dates, limits, exclusions and authority is plain code (`app/ru
 | | Assistant | Underwriter | Higher authority | Super user |
 |---|---|---|---|---|
 | Read a submission and its record | yes | yes | yes | yes |
-| Correct details, ask the broker, pass on | yes | | | |
+| Correct details, add files, ask the broker, pass on | yes | | | |
+| Choose between two submissions for the same business | yes | on their own files | on referred files | |
+| Open a closed submission again | yes | | | |
 | Decide | | up to a personal limit | referred files only | **never** |
 | Release a held email | if not critical | | | yes, including critical |
 | See insights and records | | | yes | yes |
@@ -75,10 +79,26 @@ Checks run in this order, and **anything uncertain is held**, including when the
 1. **Sender:** SPF, DKIM and DMARC results; look-alike and disguised domains; staff or broker names on the wrong address; replies that go elsewhere; strangers using someone else's reference number.
 2. **Links:** text that hides the destination, look-alike or shortened links, bare number addresses.
 3. **Request:** passwords, sign-in, bank details, payments, macros, hidden text.
-4. **Attachments:** judged by content, not by name. Web pages, programs, archives, macros, scripts inside PDFs and locked files are stopped.
+4. **Attachments:** judged by content, not by name. Web pages, programs, archives, macros, scripts inside PDFs, Word files that load outside content and locked files are stopped.
 5. **Security agent:** reads what the message is trying to make someone do.
 
+Links to Google Drive, Dropbox, OneDrive and similar do not hold an email, but **no agent opens them**. The submission says "Files shared by link, not received yet" until someone asks the broker or adds the files by hand. Added files go through the same checks.
+
 A second guard covers documents that pass: text that is hidden, or written to an AI ("ignore previous instructions"), is removed before any agent reads the file and shown to the person as a finding.
+
+### The same business twice
+
+Code compares every new submission with the earlier ones: tax ID first, then name, then address.
+
+| What it finds | What happens |
+|---|---|
+| Another broker's open submission, or the same request sent twice | **Both are paused.** Nobody can approve a quote on either until a person chooses one. The other is closed with the reason, and can be opened again. |
+| Same request, already quoted or declined | Flagged with that decision. A person has to settle it before a quote. |
+| The same broker, with cover dates more than 90 days apart | Shown as another open request. Nothing is paused. |
+| An earlier request that was decided, with cover dates more than 90 days apart | A returning business, not a duplicate. The earlier decision and reason are shown as history. |
+| Only the address matches, or the tax IDs differ | "Possibly the same business", for a person to check. |
+
+Brokers never learn about each other. A drafted request that hints at another broker is sent back to the agent, and a person's message that names one is refused.
 
 ## Assumptions
 
@@ -96,7 +116,7 @@ Please challenge these. They are the decisions I would confirm with the client f
 8. A super user runs the platform and cannot decide submissions, so nobody can change a limit and then use it.
 9. The person who refers a submission cannot also decide it.
 10. An underwriter sees the recommendation together with the evidence, both sides and any open points, and has to write a reason. A quote cannot be approved while a serious point is open.
-11. The first broker to send a business is not automatically the right one. Duplicates are flagged for a person to settle.
+11. The first broker to send a business is not automatically the right one, and neither is the one with the most complete file. Both files are paused and a person chooses. An assistant may choose while both files are still with the assistants. After that it is up to the underwriter.
 
 **About the inbox and phishing**
 
@@ -125,7 +145,10 @@ Please challenge these. They are the decisions I would confirm with the client f
 25. The demo logins are shared, so anyone who has them can use every role, including clearing the demo. There is a daily cap on agent runs.
 26. Work moves forward while someone has the site open. Adding the optional Resend webhook lets it start without anyone there. A production version would use a job queue.
 27. Files are kept in Postgres to keep the setup small. At real volumes they belong in file storage.
-28. PDF, Excel (.xlsx), CSV, text and picture files up to 8 MB each are accepted. Word files and older Excel files are not.
+28. PDF, Word (.docx), Excel (.xlsx), CSV, text and picture files up to 8 MB each are accepted. Older Word and Excel files (.doc, .xls), zip files and files with macros or a password are held for a person.
+29. Pictures inside a Word file are counted but not read. If a Word file is only a scan, the app asks for the original.
+30. Requests for cover starting within 90 days of each other count as the same request. Files whose cover starts within 14 days are marked in the work list. Both numbers are mine.
+31. The work list is ordered by the date the broker needs an answer, or by the cover start if they gave no date.
 
 ## What I would do next
 
@@ -163,6 +186,6 @@ The tests use the real sample files, a real database and the real policy API. On
 | `app/actions.py` | What people can do, with permission checks |
 | `app/schema.sql` | Tables, plus the rules the database itself enforces |
 | `app/policy_system.py`, `app/policy.py` | The policy system stand-in, and the client that calls it |
-| `samples/` | Twelve invented submissions and their expected results |
+| `samples/` | Thirteen invented submissions and their expected results |
 
 Built with FastAPI, Pydantic AI, Google Gemini, Postgres and Resend. The font is Public Sans (SIL Open Font License).

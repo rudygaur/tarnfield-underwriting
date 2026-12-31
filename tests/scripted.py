@@ -6,7 +6,7 @@ import re
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-LABELS = {"Named insured": "insured_name", "Mailing address": "mailing_address", "Business started": "business_started", "Description of operations": "operations", "General liability class code": "class_code",
+LABELS = {"Named insured": "insured_name", "Mailing address": "mailing_address", "Business started": "business_started", "FEIN": "tax_id", "Description of operations": "operations", "General liability class code": "class_code",
           "Annual revenue": "revenue", "Annual payroll": "payroll", "Employees": "employees", "Subcontracted cost": "subcontracted_cost", "Lines requested": "lines_requested", "Total insured value": "application_tiv",
           "General liability limit, each occurrence": "gl_occurrence_limit", "General liability aggregate": "gl_aggregate_limit", "Property deductible": "property_deductible", "Proposed effective date": "effective_date",
           "Current carrier": "current_carrier", "Signed by": "signed_by"}
@@ -40,8 +40,8 @@ def read(text: str, invent: bool = False) -> dict:
         if kind == "application":
             for line in body.splitlines():
                 for label, field in LABELS.items():
-                    if line.startswith(label + " "):
-                        v = line[len(label):].strip()
+                    if line.startswith((label + " ", label + " | ")):
+                        v = line[len(label):].strip(" |")
                         add(field, re.sub(r"[$,]", "", v) if field in MONEY else iso(v), line)
                         if field == "mailing_address" and (m := re.search(r"\b([A-Z]{2}) \d{5}", v)):
                             add("state", m[1], line)

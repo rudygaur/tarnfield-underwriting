@@ -18,6 +18,7 @@
     <div><dt>Broker</dt><dd>{{ s.broker_name or s.broker_email }}</dd></div>
     <div><dt>Received</dt><dd>{{ s.received_at|ago }}{% if s.round > 1 %}, round {{ s.round }}{% endif %}</dd></div>
     {% if s.need_by %}<div><dt>Needed by</dt><dd>{{ s.need_by }}</dd></div>{% endif %}
+    {% if s.effective %}<div><dt>Cover starts</dt><dd>{{ s.effective }}</dd></div>{% endif %}
     {% if s.policy_sync %}<div><dt>Policy system</dt><dd>{% if s.policy_sync.ok %}Record {{ s.policy_sync.record_no }}: {{ s.policy_sync.status }}{% else %}<span class="warn">Not updated</span> <form method="post" action="/s/{{ s.ref }}/policy" class="inline"><button class="quiet">Send again</button></form>{% endif %}</dd></div>{% endif %}
   </dl>
 </header>
@@ -46,6 +47,30 @@
 </section>
 {% endif %}
 
+{% if s.status == 'closed' %}<div class="notice"><b>Closed because another submission for this business was kept.</b> {{ s.closed_reason }}{% if user.role == 'assistant' %}<details class="act"><summary>Open it again</summary><form method="post" action="/s/{{ s.ref }}/reopen"><label>Why?<textarea name="note" rows="2" required minlength="10"></textarea></label><button>Open again</button></form></details>{% endif %}</div>{% endif %}
+
+{% if same and s.status != 'preparing' %}
+<section id="same">
+  <h2>Same business, other submissions</h2>
+  <div class="scroll"><table class="list small"><thead><tr><th>Submission</th><th>Broker</th><th>Cover starts</th><th class="num">Insured value</th><th>Claims</th><th>Still to settle</th><th>Where it is</th></tr></thead><tbody>
+  {% for r in same %}<tr{% if r.relation == 'this' %} class="this"{% endif %}><td>{% if r.relation == 'this' %}<b>{{ r.ref }}</b><small>This one</small>{% else %}<a href="/s/{{ r.ref }}">{{ r.ref }}</a><small>{{ r.why|capitalize }}</small>{% endif %}</td>
+  <td>{{ r.broker_name or r.broker_email }}<small>{{ r.broker_email.split('@')[-1] }}, {{ r.received_at|ago }}</small></td><td class="day">{{ r.effective or '–' }}</td><td class="num">{{ r.tiv|money if r.tiv is not none else '–' }}</td>
+  <td>{{ r.claims if r.has_loss_runs else 'No loss runs' }}</td><td>{% if r.status == 'preparing' %}Still reading{% else %}{{ r.open|join('; ') or 'Nothing' }}{% endif %}</td>
+  <td>{{ STATUS[r.status] }}{% if r.relation in ('decided', 'returning') and r.reason %}<small>{{ r.reason }}</small>{% elif r.relation == 'returning' %}<small>Earlier request</small>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if can.choose %}{% for r in same if r.relation == 'duplicate' and r.sure and r.status != 'preparing' %}
+  <form method="post" action="/s/{{ s.ref }}/choose" class="choose"><input type="hidden" name="other" value="{{ r.ref }}">
+    <h3>Which one do we work with?</h3>
+    <p class="hint">The business chooses its broker, so a complete file does not win by itself. If it is unclear, ask for a signed letter. The other submission is closed but stays on record, and neither broker is told about the other.</p>
+    <fieldset class="choices two"><legend class="sr">Submission to keep</legend>
+    <label><input type="radio" name="keep" value="{{ s.ref }}" required><span><b>{{ s.broker_name or s.broker_email }}</b><small>{{ s.ref }}, this one</small></span></label>
+    <label><input type="radio" name="keep" value="{{ r.ref }}"><span><b>{{ r.broker_name or r.broker_email }}</b><small>{{ r.ref }}</small></span></label></fieldset>
+    <label>How do you know?<textarea name="note" rows="2" required minlength="10"></textarea></label>
+    <button class="primary">Keep the chosen one, close the other</button>
+  </form>{% endfor %}{% endif %}
+</section>
+{% endif %}
+
 {% if s.status != 'preparing' %}
 <section id="findings">
   <h2>Points to settle <span class="n">{{ findings|rejectattr('resolved_at')|list|length }}</span></h2>
@@ -55,7 +80,7 @@
     <div><b>{{ f.title }}</b> <span class="cite">{% if f.clause and f.clause in clauses %}<span class="clause" title="{{ clauses[f.clause].title }}: {{ clauses[f.clause].text }}">{{ f.clause }}</span>{% endif %}<span class="soft">{{ {'rule':'Coded rule','analyst':'Analyst agent','reviewer':'Reviewer agent','security':'Security check'}[f.source] }}</span></span>
     <p>{{ f.detail }}</p>{% for e in f.evidence %}{{ src(e) }}{% endfor %}
     {% if f.resolved_at %}<p class="soft">Settled by {{ who[f.resolved_by] }}: {{ f.resolution }}</p>{% endif %}</div>
-    {% if not f.resolved_at and (can.assistant or can.decide) %}<details class="act"><summary>Settle</summary><form method="post" action="/s/{{ s.ref }}/settle"><input type="hidden" name="finding_id" value="{{ f.id }}"><label>How was it settled?<textarea name="note" rows="2" required minlength="5"></textarea></label><button>Save</button></form></details>{% endif %}
+    {% if not f.resolved_at and f.source == 'rule' and f.title.startswith('Same business as') and can.choose %}<p class="act"><a href="#same">Compare them and choose one</a></p>{% elif not f.resolved_at and (can.assistant or can.decide) %}<details class="act"><summary>Settle</summary><form method="post" action="/s/{{ s.ref }}/settle"><input type="hidden" name="finding_id" value="{{ f.id }}"><label>How was it settled?<textarea name="note" rows="2" required minlength="5"></textarea></label><button>Save</button></form></details>{% endif %}
   </li>{% endfor %}</ul>
 </section>
 
@@ -86,6 +111,9 @@
     <label>Message<textarea name="body" rows="10" required minlength="20">{{ draft.draft_body if draft else '' }}</textarea></label>
     <button class="primary">Approve and send</button></form></details>
   {% endif %}
+  <details class="big"{% if links %} open{% endif %}><summary>Add files{% if links %} <span class="soft">Shared on {{ links|join(', ') }}, not received yet</span>{% endif %}</summary>
+    <form method="post" action="/s/{{ s.ref }}/files" enctype="multipart/form-data"><p class="hint">{% if links %}The broker's link is in the email. Open it only if you trust it, download the files and add them here. {% endif %}They get the same checks as an email, then the agents read everything again.</p>
+    <label>Files<input type="file" name="files" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg"></label><label>Note (optional)<input name="note"></label><button>Add files</button></form></details>
   <details class="big"{% if not (rec and rec.outcome == 'ask_broker' and s.status == 'assistant') %} open{% endif %}><summary>Pass to an underwriter</summary>
     <form method="post" action="/s/{{ s.ref }}/hand-over">
     <label>Underwriter<select name="underwriter_id">{% for u in underwriters %}<option value="{{ u.id }}"{% if u.id == fit %} selected{% endif %}>{{ u.name }}, up to {{ u.tiv_limit|money }}</option>{% endfor %}</select></label>
@@ -99,8 +127,8 @@
   <p class="hint">Select a source to see it in the document.</p>
   <table class="values"><tbody>
   {% for k, label in FIELDS.items() %}{% set v = values.get(k) %}{% if v or can.assistant and k == 'total_insured_value' %}
-  <tr class="{{ v.check_result if v else 'none' }}{% if k == 'need_by' %} optional{% endif %}"><th scope="row">{{ label.split(' (')[0].split(', as ')[0].split(', in ')[0].split(', only')[0] }}</th>
-  <td>{% if v and v.value %}{{ k|show(v.value) }}{% elif v and k == 'need_by' %}<span class="soft">Not given</span>{% elif v %}<span class="warn">Not found</span>{% if v.note %} <small>{{ v.note }}</small>{% endif %}{% else %}<span class="soft">{{ s.tiv|money if s.tiv is not none else 'Unknown' }}, from the schedule or application</span>{% endif %}
+  <tr class="{{ v.check_result if v else 'none' }}{% if k in ('need_by', 'tax_id') %} optional{% endif %}"><th scope="row">{{ label.split(' (')[0].split(', as ')[0].split(', in ')[0].split(', only')[0] }}</th>
+  <td>{% if v and v.value %}{{ k|show(v.value) }}{% elif v and k in ('need_by', 'tax_id') %}<span class="soft">Not given</span>{% elif v %}<span class="warn">Not found</span>{% if v.note %} <small>{{ v.note }}</small>{% endif %}{% else %}<span class="soft">{{ s.tiv|money if s.tiv is not none else 'Unknown' }}, from the schedule or application</span>{% endif %}
   {% if v and v.check_result == 'person' %}<small>Corrected by {{ who[v.set_by] }}: {{ v.note }}</small>{% endif %}</td>
   <td class="check">{% if v and v.value %}{{ src(v) }}{% if v.check_result != 'verified' %}<small class="{{ 'warn' if v.check_result == 'unverified' else 'soft' }}">{{ CHECK[v.check_result] }}</small>{% endif %}{% endif %}</td>
   <td>{% if can.assistant %}<details class="act"><summary>Correct</summary><form method="post" action="/s/{{ s.ref }}/correct"><input type="hidden" name="field" value="{{ k }}"><label>Right value<input name="value" required value="{{ v.value if v and v.value else '' }}"></label><label>Where did you find it?<input name="note" required minlength="5"></label><button>Save</button></form></details>{% endif %}</td></tr>

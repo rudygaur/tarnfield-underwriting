@@ -342,5 +342,34 @@
   "expect": {
    "verdict": "held"
   }
+ },
+ {
+  "key": "13-word-and-shared-link",
+  "title": "Marlowe Tile Supply",
+  "tests": "Reads a Word application, and notices that the claims history was only shared as a link",
+  "from_name": "Marcus Teague",
+  "from_addr": "m.teague@caldwellrisk.example",
+  "reply_to": "",
+  "subject": "Marlowe Tile Supply Inc - property and GL, eff 2/8/2027",
+  "body": "Hi team,\n\nNew business: Marlowe Tile Supply Inc of Fort Wayne, Indiana, a wholesaler of ceramic and stone tile to flooring contractors.\n\nThe application (Word) and schedule are attached. The loss runs were too large to attach, so they are here: https://drive.google.com/file/d/1-example-not-a-real-file/view\n\nTerms by January 21, 2027 please.\n\nMarcus Teague\nCaldwell Risk Partners",
+  "html": "",
+  "auth": {
+   "spf": "pass",
+   "dkim": "pass",
+   "dmarc": "pass"
+  },
+  "files": [
+   "application.docx",
+   "schedule_of_values.xlsx"
+  ],
+  "expect": {
+   "outcome": [
+    "ask_broker"
+   ],
+   "kinds": [
+    "missing"
+   ],
+   "tiv": 7300000
+  }
  }
 ]

@@ -36,7 +36,7 @@ COOKIE = "tarnfield_session"
 Text = Annotated[str, Form()]
 SECURE = bool(os.environ.get("VERCEL"))
 
-STATUS = {"preparing": "Agents reading", "assistant": "With assistant", "waiting_broker": "Waiting for broker", "underwriter": "With underwriter", "referred": "With higher authority", "quoted": "Approved to quote", "declined": "Declined"}
+STATUS = {"preparing": "Agents reading", "assistant": "With assistant", "waiting_broker": "Waiting for broker", "underwriter": "With underwriter", "referred": "With higher authority", "quoted": "Approved to quote", "declined": "Declined", "closed": "Closed, another one kept"}
 OUTCOME = {"quote": "Quote", "decline": "Decline", "refer": "Refer", "ask_broker": "Ask the broker", "return": "Return to assistant"}
 ROLE = {"assistant": "Underwriting assistant", "underwriter": "Underwriter", "authority": "Higher authority", "super": "Super user"}
 CHECK = {"verified": "Matches the document", "image": "Scan: compare by eye", "unverified": "Not matched: check it", "missing": "Not found", "person": "Corrected by a person"}
@@ -205,7 +205,7 @@ def signout(request: Request):
 
 # --- queues ------------------------------------------------------------------------------------------------------------
 
-QUEUE = """select s.*, u.name owner, r.outcome recommended, r.summary,
+QUEUE = """select s.*, s.effective - current_date starts_in, u.name owner, r.outcome recommended, r.summary,
     (select count(*) from findings f where f.submission_id=s.id and f.round=s.round and f.severity='stop' and f.resolved_at is null) stops,
     (select count(*) from findings f where f.submission_id=s.id and f.round=s.round and f.severity='check' and f.resolved_at is null) checks,
     (select d.outcome from decisions d where d.submission_id=s.id order by d.id desc limit 1) decided,
@@ -214,7 +214,7 @@ QUEUE = """select s.*, u.name owner, r.outcome recommended, r.summary,
   left join lateral (select outcome,summary from recommendations where submission_id=s.id order by id desc limit 1) r on true"""
 
 
-def queue(where: str, params: list = [], order: str = "s.need_by nulls last, s.received_at") -> list[dict]:
+def queue(where: str, params: list = [], order: str = "least(s.need_by, s.effective) nulls last, s.received_at") -> list[dict]:
     return q(f"{QUEUE} where {where} order by {order} limit 100", params)
 
 
@@ -222,10 +222,10 @@ def queue(where: str, params: list = [], order: str = "s.need_by nulls last, s.r
 def work(request: Request, user: Person):
     recent = "s.id desc"
     if user["role"] == "assistant":
-        groups = [("Ready for you", "The agents have read these. Check, then pass on or ask the broker.", queue("s.status='assistant'")),
+        groups = [("Ready for you", "The agents have read these. Soonest answer first, or cover start if the broker gave no date. Check, then pass on or ask the broker.", queue("s.status='assistant'")),
                   ("Agents are reading", "", queue("s.status='preparing'")),
                   ("Waiting for the broker", "A reply is added to the submission by itself.", queue("s.status='waiting_broker'")),
-                  ("Passed on", "", queue("s.status in ('underwriter','referred','quoted','declined')", order=recent)[:10])]
+                  ("Passed on or closed", "", queue("s.status in ('underwriter','referred','quoted','declined','closed')", order=recent)[:10])]
     elif user["role"] == "underwriter":
         groups = [("For your decision", f"Your limit is {money(user['tiv_limit'])} of total insured value. Above it, refer.", queue("s.status='underwriter' and s.owner_id=%s", [user["id"]])),
                   ("You decided", "", queue("s.status<>'underwriter' and exists (select 1 from decisions d where d.submission_id=s.id and d.user_id=%s)", [user["id"]], recent)[:15])]
@@ -283,8 +283,22 @@ def submission(request: Request, ref: str, user: Person):
     s = c["s"]
     can = {"assistant": user["role"] == "assistant" and s["status"] in ("assistant", "waiting_broker"),
            "decide": (user["role"] == "underwriter" and s["status"] == "underwriter" and s["owner_id"] == user["id"]) or (user["role"] == "authority" and s["status"] == "referred")}
+    can["choose"] = can["assistant"] or can["decide"]
     over = user["role"] == "underwriter" and user["tiv_limit"] is not None and (s["tiv"] is None or s["tiv"] > user["tiv_limit"])
-    return page(request, "case.html", user, **c, underwriters=uws, fit=fit, can=can, over=over, stops=[f for f in c["findings"] if f["severity"] == "stop" and not f["resolved_at"]])
+    return page(request, "case.html", user, **c, underwriters=uws, fit=fit, can=can, over=over, same=same_business(c), links=pipeline.unopened_links(s["id"]), stops=[f for f in c["findings"] if f["severity"] == "stop" and not f["resolved_at"]])
+
+
+def same_business(c: dict) -> list[dict]:
+    """This submission and every other one for the same business, side by side."""
+    others = pipeline.similar(c["s"]["id"])
+    if not others:
+        return []
+    rows = [{**c["s"], "relation": "this", "why": "", "sure": True}, *others]
+    for r in rows:
+        r["claims"] = must("select count(*) n from claims where submission_id=%s and round=%s", [r["id"], r["round"]])["n"]
+        r["open"] = [f["title"] for f in q("select title from findings where submission_id=%s and round=%s and severity='stop' and kind<>'duplicate' and resolved_at is null order by id", [r["id"], r["round"]])]
+        r["has_loss_runs"] = bool(q("select 1 from documents where submission_id=%s and kind='loss_runs' limit 1", [r["id"]]))
+    return rows
 
 
 @app.get("/s/{ref}/record")
@@ -314,6 +328,27 @@ def do_correct(request: Request, ref: str, user: Person, field: Text, value: Tex
 def do_settle(ref: str, user: Person, finding_id: Annotated[int, Form()], note: Text = ""):
     actions.settle(user, ref, finding_id, note)
     return go(f"/s/{ref}#findings")
+
+
+@app.post("/s/{ref}/choose")
+def do_choose(request: Request, ref: str, user: Person, other: Text, keep: Text = "", note: Text = ""):
+    kept = actions.choose_broker(user, ref, other, keep, note)
+    flash(request, f"{kept} goes on. {other if kept == ref else ref} is closed and stays on record.")
+    return go(f"/s/{kept if user['role'] == 'assistant' else ref}")
+
+
+@app.post("/s/{ref}/reopen")
+def do_reopen(request: Request, ref: str, user: Person, note: Text = ""):
+    actions.reopen(user, ref, note)
+    flash(request, f"{ref} is open again.")
+    return go(f"/s/{ref}")
+
+
+@app.post("/s/{ref}/files")
+def do_files(request: Request, ref: str, user: Person, note: Text = "", files: Annotated[list[UploadFile], File()] = []):
+    actions.add_files(user, ref, [(f.filename or "file", f.file.read()) for f in files if f.filename], note)
+    flash(request, "Added. The files are checked first, then the agents read the whole submission again.")
+    return go(f"/s/{ref}")
 
 
 @app.post("/s/{ref}/rerun")

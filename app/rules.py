@@ -49,7 +49,7 @@ def total_value(values: dict, locations: list[dict]) -> float | None:
 
 
 def check_rules(values: dict, locations: list[dict], claims: list[dict], kinds: set[str], received: date, r: dict,
-                top_limit: float | None, other_text: str = "", duplicates: list[dict] | None = None, unread: list[str] | None = None) -> list[dict]:
+                top_limit: float | None, other_text: str = "", related: list[dict] | None = None, unread: list[str] | None = None, shared: list[str] | None = None) -> list[dict]:
     out: list[dict] = []
 
     def add(severity, kind, title, detail, clause=None, allows=NOT_QUOTE):
@@ -63,6 +63,8 @@ def check_rules(values: dict, locations: list[dict], claims: list[dict], kinds: 
         add("stop", "missing", f"Missing: {', '.join(missing)}", "The submission cannot be decided without it. Ask the broker.", "G-5" if any("claims" in m for m in missing) else None)
     if unread:
         add("stop", "missing", f"Could not open: {', '.join(unread)}", "Ask the broker to send the file again as a PDF or Excel file.")
+    if shared:
+        add("stop" if missing else "check", "missing", "Files shared by link, not received yet", f"The email links to {', '.join(shared)}. Agents never open links. Ask the broker to attach the files, or open the link yourself if you trust it and add the files here.")
     if "application" in kinds:
         blanks = [n for k, n in (("insured_name", "name of the insured"), ("operations", "description of operations"), ("revenue", "annual revenue"), ("subcontracted_cost", "cost of subcontracted work"), ("signed_by", "signature")) if not v.get(k)]
         if blanks:
@@ -125,10 +127,48 @@ def check_rules(values: dict, locations: list[dict], claims: list[dict], kinds: 
     if gl is not None and gl > r["max_gl_occurrence"]:
         add("check", "appetite", "Liability limit is above our maximum", f"{money(gl)} per occurrence requested. We offer up to {money(r['max_gl_occurrence'])}.", "G-12")
 
-    if duplicates:
-        d = duplicates[0]
-        add("stop", "duplicate", f"Same business as {d['ref']}", f"{d['insured']} already came in from {d['broker_name'] or d['broker_email']}. Settle which broker represents them before anyone quotes.")
+    for d in related or []:
+        who, relation, start = d["broker_name"] or d["broker_email"], d.get("relation", "duplicate"), f" for cover from {d['effective']}" if d.get("effective") else ""
+        if relation == "duplicate" and d.get("sure", True):
+            add("stop", "duplicate", f"Same business as {d['ref']}", f"{d['insured']} also came in from {who}{start} ({d.get('why', 'same name')}). Both are paused: nobody can approve a quote on either until a person chooses which one to work with.")
+        elif relation == "duplicate":
+            add("check", "duplicate", f"Possibly the same business as {d['ref']}", f"{d['insured']}, from {who}{start} ({d['why']}). Check whether they are the same.")
+        elif relation == "decided":
+            add("stop", "duplicate", f"Already decided as {d['ref']}", f"{d['insured']} came in from {who}{start} and was {d['outcome']}. Check who represents them, and why this has come in again.")
+        elif relation == "open_request":
+            add("check", "history", f"Another open request: {d['ref']}", f"The same broker also asked{start}. Check that both are meant.", allows=OUTCOMES)
+        elif relation == "returning":
+            add("note", "history", f"Seen before as {d['ref']}", f"A new request, not a duplicate. The earlier one{start} from {who} was {d['outcome']}: {d['reason']}", allows=OUTCOMES)
     return out
+
+
+SAME_REQUEST_DAYS = 90
+
+
+def relate(me: dict, other: dict) -> str:
+    """How another submission for the same business relates to this one. Each has status, effective and broker_email."""
+    same_broker = me["broker_email"].rsplit("@", 1)[-1].lower() == other["broker_email"].rsplit("@", 1)[-1].lower()
+    a, b = me["effective"], other["effective"]
+    same_dates = not (a and b) or abs((a - b).days) <= SAME_REQUEST_DAYS  # an unknown date is treated as the same, so a person looks
+    if other["status"] == "closed":
+        return "closed"
+    if other["status"] in ("quoted", "declined"):
+        return "decided" if same_dates else "returning"
+    return "open_request" if same_broker and not same_dates else "duplicate"
+
+
+_TELLS = re.compile(r"\b(competing|duplicate|(another|other|different|second|multiple|several) (brokers?|submissions?|agenc(y|ies)))\b", re.I)
+
+
+def tells_of_others(text: str, others: list[dict]) -> bool:
+    """Would this message let one broker know that somebody else sent the same business?"""
+    names = [x for o in others for x in (o["ref"], o["broker_name"], o["broker_email"].rsplit("@", 1)[-1]) if x]
+    return bool(_TELLS.search(text)) or any(n.lower() in text.lower() for n in names)
+
+
+def tax_key(s: str | None) -> str:
+    digits = re.sub(r"\D", "", s or "")
+    return digits if len(digits) == 9 else ""
 
 
 def allowed_outcomes(findings: list[dict]) -> list[str]:

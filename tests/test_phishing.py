@@ -51,3 +51,11 @@ def test_lookalikes():
     assert lookalike_of("harb0rpine.example", ["harborpine.example"])
     assert not lookalike_of("harborpine.example", ["harborpine.example"])
     assert not lookalike_of("gmail.com", ["harborpine.example"])
+
+
+def test_shared_files_are_noted_but_not_held():
+    m = mail(from_addr="someone@gmail.com", body="Loss runs: https://drive.google.com/file/d/1/view", html='<a href="https://drive.google.com/file/d/2/view">application.pdf</a>')
+    found = check_email(m, BROKERS)
+    assert not must_hold(found) and any(s["id"] == "shared-files" and "Google Drive" in s["detail"] for s in found)
+    assert "link-lookalike" in ids(mail(body="https://drive.google.com.harborplne.example/x"))
+    assert not any(s["id"] == "shared-files" for s in check_email(mail(body="https://notdropbox.com/x"), BROKERS))

@@ -6,13 +6,15 @@ import html as htmllib
 import re
 from urllib.parse import urlparse
 
-from .documents import CSV, PDF, TEXT, XLSX
+from .documents import CSV, DOCX, PDF, TEXT, XLSX, word_risks
 
 OWN_DOMAIN = "tarnfield.example"
 STAFF = ["dana whitfield", "victor hale", "maya okafor", "tom reyes", "elena marsh", "sam whitlock"]
 PERSONAL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com"}
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "ow.ly", "rebrand.ly", "cutt.ly"}
-ALLOWED = {PDF: {"pdf"}, XLSX: {"xlsx"}, CSV: {"csv"}, TEXT: {"txt", "md", "eml"}, "image/png": {"png"}, "image/jpeg": {"jpg", "jpeg"}, "image/gif": {"gif"}}
+SHARING = {"drive.google.com": "Google Drive", "docs.google.com": "Google Drive", "dropbox.com": "Dropbox", "onedrive.live.com": "OneDrive", "1drv.ms": "OneDrive", "sharepoint.com": "SharePoint", "box.com": "Box",
+           "wetransfer.com": "WeTransfer", "we.tl": "WeTransfer", "sharefile.com": "ShareFile", "icloud.com": "iCloud"}
+ALLOWED = {PDF: {"pdf"}, XLSX: {"xlsx"}, DOCX: {"docx"}, CSV: {"csv"}, TEXT: {"txt", "md", "eml"}, "image/png": {"png"}, "image/jpeg": {"jpg", "jpeg"}, "image/gif": {"gif"}}
 DANGEROUS = {"html", "htm", "exe", "js", "vbs", "bat", "cmd", "ps1", "scr", "msi", "jar", "lnk", "iso", "img", "zip", "rar", "7z", "svg", "docm", "xlsm", "pptm", "hta", "one"}
 POINTS = {"critical": 100, "high": 50, "low": 10, "good": 0}
 
@@ -60,6 +62,12 @@ def _host(u: str) -> str:
         return (urlparse(u).hostname or "").lower()
     except ValueError:
         return ""
+
+
+def shared_files(text: str, html: str) -> list[str]:
+    """Names of the file-sharing services an email links to. Nothing here opens a link."""
+    hosts = [_host(l["href"]) for l in links_in(text, html)]
+    return sorted({name for h in hosts for s, name in SHARING.items() if h == s or h.endswith("." + s)})
 
 
 def html_to_text(h: str) -> str:
@@ -121,14 +129,15 @@ def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) 
             add("critical", "thread", "Joins someone else's conversation", f"Uses the reference of a submission from {thread_domain}, but comes from {domain}.")
 
     # 3. Where do its links go?
-    for link in links_in(m["body"], m["html"]):
+    word = {id(f): word_risks(f["content"]) for f in m["files"] if f["mime"] == DOCX and f["content"]}
+    for link in links_in(m["body"], m["html"]) + [{"href": u, "shown": u} for _, found in word.values() for u in found]:
         host = _host(link["href"])
         if re.match(r"(javascript|data|file|vbscript):", link["href"], re.I):
             add("critical", "link-script", "Dangerous link", "A link runs code instead of opening a page.")
         if not host:
             continue
         shown = re.match(r"(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)", link["shown"], re.I)
-        if shown and base(shown[1].lower()) != base(host):
+        if shown and not re.search(r"\.(pdf|xlsx?|docx?|csv|txt|png|jpe?g)$", shown[1], re.I) and base(shown[1].lower()) != base(host):
             add("critical", "link-mismatch", "Link hides its destination", f"Shows {shown[1]} but opens {host}.")
         if re.fullmatch(r"[\d.]+", host):
             add("high", "link-ip", "Link to a bare number address", host)
@@ -137,6 +146,10 @@ def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) 
         imitated = lookalike_of(host, known)
         if imitated:
             add("critical", "link-lookalike", "Link to a look-alike domain", f"{host} imitates {imitated}.")
+
+    shared = shared_files(m["body"], m["html"])
+    if shared:
+        add("low", "shared-files", "Files shared by link", f"{', '.join(shared)}. No agent opens links, so a person has to fetch these files.")
 
     # 4. What does it ask for?
     text = f"{m['subject']}\n{m['body']}\n{html_to_text(m['html'])}"
@@ -155,7 +168,7 @@ def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) 
         ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
         if mime not in ALLOWED:
             level = "critical" if ext in DANGEROUS or mime in ("text/html", "application/zip", "application/x-msdownload") else "high"
-            add(level, "file-type", "Attachment type not accepted", f"{name} ({mime}). Only PDF, Excel (.xlsx), CSV, text and pictures are accepted.")
+            add(level, "file-type", "Attachment type not accepted", f"{name} ({mime}). Only PDF, Word (.docx), Excel (.xlsx), CSV, text and pictures are accepted.")
             continue
         if ext not in ALLOWED[mime]:
             add("critical", "file-disguised", "Disguised attachment", f"{name} is really {mime}.")
@@ -167,8 +180,11 @@ def check_email(m: dict, brokers: list[dict], thread_domain: str | None = None) 
                 add("critical", "file-active", "PDF contains active content", f"{name} contains {', '.join(bad)}.")
             if re.search(rb"/Encrypt\b", content):
                 add("high", "file-locked", "Password-protected file", f"{name} cannot be checked.")
-        if mime == XLSX and b"vbaProject.bin" in content:
-            add("critical", "file-macro", "Spreadsheet contains macros", name)
+        if mime in (XLSX, DOCX) and b"vbaProject.bin" in content:
+            add("critical", "file-macro", "File contains macros", name)
+        for risk in word.get(id(f), ([], []))[0]:
+            if risk != "macros":
+                add("high", "file-word", "Word file needs a look", f"{name} contains {risk}.")
         if mime == XLSX and b"xl/externalLinks/" in content:
             add("high", "file-external", "Spreadsheet links to outside files", name)
     return out

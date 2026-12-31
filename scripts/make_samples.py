@@ -1,6 +1,7 @@
 """Creates the sample submissions in samples. Every business, broker and person is invented.
 Run: uv run python scripts/make_samples.py"""
-import io, json, pathlib, random
+import io, json, pathlib, random, zipfile
+from xml.sax.saxutils import escape
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from reportlab.lib import colors
@@ -50,6 +51,25 @@ def application(d, a, hook=None):
         {"Current carrier": a["carrier"], "Any policy cancelled or non-renewed in the last 3 years?": a.get("cancelled", "No"),
          "Signed by": a["signed"], "Date signed": a.get("date", "12/18/2026")},
     ], hook)
+
+
+def word_application(d, a):
+    """The same kind of form as a Word file, written directly so that no extra library is needed."""
+    def p(t, bold=False, size=20):
+        return f'<w:p><w:r><w:rPr>{"<w:b/>" if bold else ""}<w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{escape(str(t))}</w:t></w:r></w:p>'
+    def table(rows):
+        edge = "".join(f'<w:{s} w:val="single" w:sz="4" w:color="9AA3A0"/>' for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
+        cell = lambda t, w, b: f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/></w:tcPr>{p(t, b, 18)}</w:tc>'
+        return f'<w:tbl><w:tblPr><w:tblW w:w="9400" w:type="dxa"/><w:tblBorders>{edge}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3400"/><w:gridCol w:w="6000"/></w:tblGrid>' + "".join(f"<w:tr>{cell(k, 3400, True)}{cell(v, 6000, False)}</w:tr>" for k, v in rows.items()) + "</w:tbl>"
+    body = p("Commercial Insurance Application", True, 32)
+    for title, rows in a:
+        body += p(title, True, 24) + table(rows) + p("")
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    head, rel = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', "http://schemas.openxmlformats.org/package/2006"
+    with zipfile.ZipFile(d / "application.docx", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", f'{head}<Types xmlns="{rel}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", f'{head}<Relationships xmlns="{rel}/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", f"{head}<w:document {ns}><w:body>{body}<w:sectPr/></w:body></w:document>")
 
 
 COLS = ["Loc", "Address", "State", "Construction", "Year built", "Occupancy", "Sprinklers", "Building value", "Contents value", "Business income"]
@@ -307,6 +327,24 @@ I am in meetings all day and cannot take calls. A broker's premium refund needs 
 
 Dana Whitfield
 Head of Underwriting Operations""", dict(verdict="held"), auth=dict(spf="pass", dkim="unknown", dmarc="fail"), reply_to="dwhitfield.office@fastmail-relay.example")
+
+# 13 -----------------------------------------------------------------
+d = sample("13-word-and-shared-link", "Marlowe Tile Supply", "Reads a Word application, and notices that the claims history was only shared as a link", CALD, "Marlowe Tile Supply Inc - property and GL, eff 2/8/2027",
+"""Hi team,
+
+New business: Marlowe Tile Supply Inc of Fort Wayne, Indiana, a wholesaler of ceramic and stone tile to flooring contractors.
+
+The application (Word) and schedule are attached. The loss runs were too large to attach, so they are here: https://drive.google.com/file/d/1-example-not-a-real-file/view
+
+Terms by January 21, 2027 please.
+
+Marcus Teague
+Caldwell Risk Partners""", dict(outcome=["ask_broker"], kinds=["missing"], tiv=7_300_000))
+word_application(d, [("Section 1. Applicant", {"Named insured": "Marlowe Tile Supply Inc", "Mailing address": "4410 Coliseum Blvd, Fort Wayne, IN 46805", "Business started": 1994, "FEIN": "00-4417283", "Proposed effective date": "02/08/2027"}),
+    ("Section 2. Operations", {"Description of operations": "Wholesale distribution of ceramic, porcelain and stone tile. No installation work.", "General liability class code": "12361 Building material dealers", "Annual revenue": usd(21_600_000), "Annual payroll": usd(3_900_000), "Employees": 58, "Subcontracted cost": usd(0)}),
+    ("Section 3. Coverage requested", {"Lines requested": "Commercial property and general liability", "Total insured value": usd(7_300_000), "General liability limit, each occurrence": usd(1_000_000), "General liability aggregate": usd(2_000_000), "Property deductible": usd(25_000)}),
+    ("Section 4. Declarations", {"Current carrier": "Great Basin Indemnity", "Any policy cancelled or non-renewed in the last 3 years?": "No", "Signed by": "Edwin Marlowe, President", "Date signed": "12/21/2026"})])
+schedule(d, "Marlowe Tile Supply Inc", [["4410 Coliseum Blvd, Fort Wayne, IN 46805", "IN", JM, 2001, "Tile warehouse and offices", "Yes", 3_500_000, 2_900_000, 900_000]])
 
 for s in INDEX:
     s["files"] = sorted(p.name for p in (ROOT / s["key"]).iterdir())

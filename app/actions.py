@@ -1,6 +1,7 @@
 """What people can do. Every function checks the person's role again, whatever the screen showed them."""
 import re
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import httpx
 from psycopg.types.json import Jsonb
@@ -9,7 +10,7 @@ from . import inbox, logins, pipeline, policy
 from .agents import FIELDS, NUMERIC
 from .db import audit, must, one, q, tx
 from .guide import LABELS, RULES, clauses_for, money
-from .rules import num
+from .rules import num, tax_key, to_date
 
 
 class NotAllowed(Exception):
@@ -69,6 +70,13 @@ def correct(user: dict, ref: str, field: str, value: str, note: str):
         if n is None or n < 0:
             raise NotAllowed("Enter a number, for example 8600000.")
         value = str(int(n))
+    start = to_date(value) if field == "effective_date" else None
+    if field == "effective_date":
+        if not start:
+            raise NotAllowed("Enter the date as year-month-day, for example 2027-02-01.")
+        value = start.isoformat()
+    if field == "tax_id" and not tax_key(value):
+        raise NotAllowed("A federal tax ID has nine digits.")
     old = one("select * from extracted_values where submission_id=%s and field=%s and current", [s["id"], field])
     with tx() as c:
         q("update extracted_values set current=false where submission_id=%s and field=%s", [s["id"], field], c)
@@ -78,17 +86,75 @@ def correct(user: dict, ref: str, field: str, value: str, note: str):
             q("update submissions set insured=%s where id=%s", [value, s["id"]], c)
         if field == "state":
             q("update submissions set state=%s where id=%s", [value.upper()[:2], s["id"]], c)
+        if field == "effective_date":
+            q("update submissions set effective=%s where id=%s", [start, s["id"]], c)
         audit(user, "Detail corrected", submission=s["id"], detail={"field": field, "from": old and old["value"], "to": value, "why": note}, c=c)
     pipeline.recheck(s["id"])
+    if field in ("insured_name", "effective_date", "tax_id"):
+        pipeline.recheck_linked(s["id"])
 
 
 def settle(user: dict, ref: str, finding_id: int, note: str):
     need(user, "assistant", "underwriter", "authority")
     s = _case(ref, *{"assistant": ("assistant", "waiting_broker"), "underwriter": ("underwriter",), "authority": ("referred",)}[user["role"]])
     note = _reason(note, 5)
+    if one("select 1 from findings where id=%s and source='rule' and title like 'Same business as %%'", [finding_id]):
+        raise NotAllowed("Choose which submission goes on, so that the other one is closed too.")
     f = one("update findings set resolved_by=%s, resolution=%s, resolved_at=now() where id=%s and submission_id=%s and resolved_at is null returning title", [user["id"], note, finding_id, s["id"]])
     if f:
         audit(user, "Finding settled", submission=s["id"], detail={"finding": f["title"], "how": note})
+
+
+def choose_broker(user: dict, ref: str, other_ref: str, keep: str, note: str) -> str:
+    """Two brokers, one business. A person says which submission goes on. The other one is closed, not deleted."""
+    need(user, "assistant", "underwriter", "authority")
+    mine = {"assistant": ("assistant", "waiting_broker"), "underwriter": ("underwriter",), "authority": ("referred",)}[user["role"]]
+    s, note = _case(ref, *mine), _reason(note)
+    if user["role"] == "underwriter" and s["owner_id"] != user["id"]:
+        raise NotAllowed("This submission is assigned to another underwriter.")
+    other = next((x for x in pipeline.similar(s["id"]) if x["ref"] == other_ref and x["relation"] == "duplicate"), None)
+    if not other or keep not in (ref, other_ref):
+        raise NotAllowed("That submission has moved on since you opened this page. Reload it to see where things are.")
+    if other["status"] == "preparing":
+        raise NotAllowed(f"The agents are still reading {other_ref}. Wait until both can be compared.")
+    if user["role"] == "assistant" and other["status"] in ("underwriter", "referred"):
+        raise NotAllowed(f"{other_ref} is already with {'an underwriter' if other['status'] == 'underwriter' else 'higher authority'}, so they choose. Pass this one on, or ask them.")
+    keeps, closes = (s, other) if keep == ref else (other, s)
+    with tx() as c:
+        if not one("update submissions set status='closed', closed_reason=%s where id=%s and status = any(%s) returning id", [note, closes["id"], list(pipeline.OPEN)], c):
+            raise NotAllowed("That submission has moved on since you opened this page.")
+        q("""update findings set resolved_by=%s, resolution=%s, resolved_at=now() where submission_id=%s and kind='duplicate' and source='rule' and resolved_at is null and title like %s""",
+          [user["id"], note, keeps["id"], f"% {closes['ref']}"], c)
+        audit(user, "Kept over another submission", submission=keeps["id"], detail={"closed": closes["ref"], "reason": note}, c=c)
+        audit(user, "Closed: another submission was kept", submission=closes["id"], detail={"kept": keeps["ref"], "reason": note}, c=c)
+    pipeline.recheck(keeps["id"])
+    pipeline.recheck_linked(closes["id"])
+    if closes.get("policy_sync") or must("select policy_sync from submissions where id=%s", [closes["id"]])["policy_sync"]:
+        sync_policy(closes["id"], "Closed", user["name"], note)
+    return keeps["ref"]
+
+
+def reopen(user: dict, ref: str, note: str):
+    need(user, "assistant")
+    s, note = _case(ref, "closed"), _reason(note)
+    q("update submissions set status='assistant', closed_reason=null where id=%s", [s["id"]])
+    audit(user, "Reopened", submission=s["id"], detail={"reason": note})
+    for x in pipeline.similar(s["id"]):  # the earlier choice no longer stands, so the other side is paused again
+        if x["status"] in pipeline.OPEN:
+            q("update findings set resolved_by=null, resolution=null, resolved_at=null where submission_id=%s and source='rule' and kind='duplicate' and title like %s", [x["id"], f"% {ref}"])
+    pipeline.recheck(s["id"])
+    pipeline.recheck_linked(s["id"])
+    if s["policy_sync"]:
+        sync_policy(s["id"], "Under review")
+
+
+def add_files(user: dict, ref: str, files: list[tuple[str, bytes]], note: str):
+    """Files a person fetched themselves, for example from a link. They go through the same checks as any email."""
+    need(user, "assistant")
+    s = _case(ref, "assistant", "waiting_broker")
+    if not files:
+        raise NotAllowed("Add at least one file.")
+    inbox.store(provider_id=f"upload:{uuid4()}", source="upload", from_name=user["name"], from_addr=s["broker_email"], subject=f"[{ref}] Files added by {user['name']}", body=note.strip() or "Files added by hand.", files=files, actor=user)
 
 
 def rerun(user: dict, ref: str):
@@ -105,6 +171,8 @@ def ask_broker(user: dict, ref: str, subject: str, body: str) -> dict:
     subject, body = subject.strip()[:300], _reason(body, 20)
     if f"[{ref}]" not in subject:
         subject = f"[{ref}] {subject}"
+    if any(n.lower() in f"{subject}\n{body}".lower() for o in pipeline.similar(s["id"]) if o["other_broker"] for n in (o["ref"], o["broker_name"], o["broker_email"].rsplit("@", 1)[-1]) if n):
+        raise NotAllowed("This message names another broker or their submission. Take that out first: brokers must not learn about each other from us.")
     draft = one("select * from broker_requests where submission_id=%s and status='draft' order by id desc limit 1", [s["id"]])
     origin = must("select message_id, source from emails where id=%s", [s["email_id"]])
     with tx() as c:

@@ -13,7 +13,7 @@ from .db import must, one, q
 from .policy import api_key
 from .rules import name_key
 
-STATUSES = ("Under review", "Referred", "Approved to quote", "Declined", "Returned to assistant")
+STATUSES = ("Under review", "Referred", "Approved to quote", "Declined", "Returned to assistant", "Closed")
 
 
 def log(request: Request, status: int, note: str = ""):
